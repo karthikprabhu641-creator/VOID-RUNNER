@@ -68,6 +68,7 @@ export interface GameLoopConfig {
 }
 
 export interface GameConfig {
+  readonly title: string;
   readonly renderer: RendererConfig;
   readonly scene: SceneConfig;
   readonly camera: CameraConfig;
@@ -77,6 +78,7 @@ export interface GameConfig {
 }
 
 export const DEFAULT_GAME_CONFIG: GameConfig = {
+  title: 'VOID RUNNER',
   renderer: {
     antialias: true,
     maxPixelRatio: 2,
