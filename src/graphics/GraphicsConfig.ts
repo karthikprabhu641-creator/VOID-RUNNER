@@ -6,6 +6,6 @@ export interface GraphicsConfig {
 }
 
 export const DEFAULT_GRAPHICS_CONFIG: GraphicsConfig = {
-  quality: 'high',
-  postProcessingEnabled: false,
+  quality: 'ultra',
+  postProcessingEnabled: true,
 };

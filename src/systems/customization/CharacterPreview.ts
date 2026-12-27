@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinnedObject } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { CharacterSkinDefinition } from './CharacterAppearance';
 import type { AccessoryDefinition } from './accessories/AccessoryRegistry';
 import { CharacterCustomizer } from './CharacterCustomizer';
@@ -9,6 +11,15 @@ export class CharacterPreview {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly root = new THREE.Group();
   private readonly customizer = new CharacterCustomizer();
+  private readonly clock = new THREE.Clock();
+  private readonly loader = new GLTFLoader();
+  private modelPromise: Promise<GLTF> | null = null;
+  private character: THREE.Object3D | null = null;
+  private mixer: THREE.AnimationMixer | null = null;
+  private idleAction: THREE.AnimationAction | null = null;
+  private runAction: THREE.AnimationAction | null = null;
+  private currentSkin: CharacterSkinDefinition | null = null;
+  private accessories: readonly AccessoryDefinition[] = [];
   private animationFrame = 0;
   private phase = 0;
   private running = false;
@@ -37,18 +48,75 @@ export class CharacterPreview {
   }
 
   public setSkin(skin: CharacterSkinDefinition): void {
-    this.clearRoot();
-    const character = this.createCharacter(skin.appearance);
-    this.root.add(character);
-    this.customizer.applySkin(character, skin);
+    this.currentSkin = skin;
+    if (this.character) {
+      this.customizer.applySkin(this.character, skin);
+      return;
+    }
+    this.modelPromise ??= this.loader.loadAsync('/assets/models/characters/Soldier.glb');
+    void this.modelPromise.then((gltf) => {
+      if (this.disposed || this.character) return;
+      const model = cloneSkinnedObject(gltf.scene);
+      model.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return;
+        child.castShadow = true;
+        child.receiveShadow = true;
+        if (Array.isArray(child.material)) {
+          child.material = child.material.map((material) => material.clone());
+        } else {
+          child.material = child.material.clone();
+        }
+        const materials = Array.isArray(child.material) ? child.material : [child.material];
+        for (const material of materials) {
+          if (!(material instanceof THREE.MeshStandardMaterial)) continue;
+          material.envMapIntensity = 1.15;
+          for (const texture of [material.map, material.normalMap, material.roughnessMap]) {
+            if (texture) texture.anisotropy = 8;
+          }
+        }
+      });
+      model.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(model);
+      const height = Math.max(bounds.max.y - bounds.min.y, 0.1);
+      model.scale.setScalar(1.9 / height);
+      model.position.y = -bounds.min.y * (1.9 / height);
+      this.character = model;
+      this.root.add(model);
+      this.mixer = new THREE.AnimationMixer(model);
+      const idle = gltf.animations.find((clip) => /idle|stand|breath/i.test(clip.name));
+      const run = gltf.animations.find((clip) => /run|sprint/i.test(clip.name));
+      if (idle) {
+        this.idleAction = this.mixer.clipAction(idle);
+        this.idleAction.play();
+      }
+      if (run) this.runAction = this.mixer.clipAction(run);
+      if (this.currentSkin) this.customizer.applySkin(model, this.currentSkin);
+      this.customizer.applyAccessories(this.root, this.accessories);
+    }).catch((error: unknown) => {
+      console.warn('[CharacterPreview] Could not load the licensed character model:', error);
+      if (this.disposed || this.character || !this.currentSkin) return;
+      const fallback = this.createCharacter(this.currentSkin.appearance);
+      this.character = fallback;
+      this.root.add(fallback);
+      this.customizer.applySkin(fallback, this.currentSkin);
+      this.customizer.applyAccessories(this.root, this.accessories);
+    });
   }
 
   public setAccessories(accessories: readonly AccessoryDefinition[]): void {
-    this.customizer.applyAccessories(this.root, accessories);
+    this.accessories = accessories;
+    if (this.character) this.customizer.applyAccessories(this.root, accessories);
   }
 
   public setRunning(running: boolean): void {
     this.running = running;
+    if (running && this.runAction) {
+      this.idleAction?.fadeOut(0.2);
+      this.runAction.reset().fadeIn(0.2).play();
+    } else if (!running && this.idleAction) {
+      this.runAction?.fadeOut(0.2);
+      this.idleAction.reset().fadeIn(0.2).play();
+    }
   }
 
   public rotate(delta: number): void {
@@ -117,12 +185,16 @@ export class CharacterPreview {
       this.root.remove(child);
       this.disposeObject(child);
     }
+    this.character = null;
+    this.mixer?.stopAllAction();
+    this.mixer = null;
+    this.idleAction = null;
+    this.runAction = null;
   }
 
   private disposeObject(root: THREE.Object3D): void {
     root.traverse((child) => {
       if (child instanceof THREE.Mesh) {
-        child.geometry.dispose();
         if (Array.isArray(child.material)) {
           for (const material of child.material) material.dispose();
         } else {
@@ -135,10 +207,10 @@ export class CharacterPreview {
   private animate = (): void => {
     if (this.disposed) return;
     this.phase += this.running ? 0.12 : 0.025;
+    this.mixer?.update(this.clock.getDelta());
     this.root.rotation.y += (this.rotationTarget - this.root.rotation.y) * 0.08;
-    const body = this.root.children[0];
-    if (body) {
-      body.position.y = this.running ? Math.abs(Math.sin(this.phase * 2)) * 0.04 : Math.sin(this.phase) * 0.008;
+    if (!this.mixer && this.character) {
+      this.character.position.y += (this.running ? Math.abs(Math.sin(this.phase * 2)) * 0.025 : Math.sin(this.phase) * 0.005);
     }
     this.renderer.render(this.scene, this.camera);
     this.animationFrame = requestAnimationFrame(this.animate);

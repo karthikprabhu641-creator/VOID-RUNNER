@@ -43,6 +43,7 @@ export class Lighting {
     );
     this.sunLight.target.position.set(0, 0, this.baseTargetZ);
     this.sunLight.castShadow = true;
+    this.sunLight.shadow.radius = 2;
 
     this.sunLight.shadow.mapSize.set(shadowMapSize, shadowMapSize);
     this.sunLight.shadow.camera.near = config.shadowCameraNear;

@@ -8,7 +8,7 @@ import { PostProcessing } from './PostProcessing';
 import type { World } from '../world/World';
 
 export class GraphicsManager {
-  private quality: GraphicsQuality = 'high';
+  private quality: GraphicsQuality = 'ultra';
 
   constructor(
     private readonly renderer: Renderer,
@@ -23,7 +23,10 @@ export class GraphicsManager {
     const profile = QUALITY_PROFILES[quality];
     this.quality = quality;
     this.renderer.setQuality(profile.maxPixelRatio, profile.shadowsEnabled);
-    this.lighting.setQuality(profile.shadowMapSize, profile.shadowsEnabled);
+    this.lighting.setQuality(
+      Math.min(profile.shadowMapSize, this.renderer.getMaxTextureSize()),
+      profile.shadowsEnabled,
+    );
     this.environment.setParticleCount(profile.particleCount);
     this.world.setVegetationDensity(profile.vegetationDensity);
     this.postProcessing.setPixelRatio(this.renderer.getWebGLRenderer().getPixelRatio());
@@ -37,6 +40,6 @@ export class GraphicsManager {
   }
 
   public setPostProcessingEnabled(enabled: boolean): void {
-    this.postProcessing.setEnabled(enabled && this.quality === 'high');
+    this.postProcessing.setEnabled(enabled && (this.quality === 'high' || this.quality === 'ultra'));
   }
 }

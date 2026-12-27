@@ -75,8 +75,8 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   renderer: {
     antialias: true,
     maxPixelRatio: 2,
-    toneMappingExposure: 1.05,
-    shadowMapSize: 2048,
+    toneMappingExposure: 1.0,
+    shadowMapSize: 4096,
     powerPreference: 'high-performance',
   },
   scene: {

@@ -4,27 +4,57 @@ import type { AccessoryDefinition } from './accessories/AccessoryRegistry';
 
 export class CharacterCustomizer {
   private readonly accessoryGroups = new Map<string, THREE.Group>();
+  private readonly originalMaterials = new WeakMap<THREE.Material, {
+    color: THREE.Color;
+    emissive: THREE.Color;
+    emissiveIntensity: number;
+    metalness: number;
+    roughness: number;
+  }>();
 
   public applySkin(root: THREE.Object3D, skin: CharacterSkinDefinition): void {
     root.traverse((child) => {
       if (!(child instanceof THREE.Mesh)) return;
-      const name = child.name.toLowerCase();
+      const name = `${child.name} ${child.material instanceof Array
+        ? child.material.map((material) => material.name).join(' ')
+        : child.material.name}`.toLowerCase();
       const materials = Array.isArray(child.material) ? child.material : [child.material];
       for (const material of materials) {
         if (!(material instanceof THREE.MeshStandardMaterial)) continue;
-        if (/shoe|foot/.test(name)) material.color.setHex(skin.appearance.shoes);
-        else if (/leg|pant/.test(name)) material.color.setHex(skin.appearance.pants);
-        else if (/head|neck|skin/.test(name)) material.color.setHex(skin.appearance.skin);
-        else if (/stripe|accent|chest/.test(name)) material.color.setHex(skin.appearance.accent);
-        else material.color.setHex(skin.appearance.jacket);
-        material.metalness = skin.appearance.metalness;
-        material.roughness = skin.appearance.roughness;
+        let targetColor = skin.appearance.jacket;
+        if (/shoe|foot/.test(name)) targetColor = skin.appearance.shoes;
+        else if (/leg|pant/.test(name)) targetColor = skin.appearance.pants;
+        else if (/head|neck|skin|face/.test(name)) targetColor = skin.appearance.skin;
+        else if (/stripe|accent|chest|trim/.test(name)) targetColor = skin.appearance.accent;
+        let original = this.originalMaterials.get(material);
+        if (!original) {
+          original = {
+            color: material.color.clone(),
+            emissive: material.emissive.clone(),
+            emissiveIntensity: material.emissiveIntensity,
+            metalness: material.metalness,
+            roughness: material.roughness,
+          };
+          this.originalMaterials.set(material, original);
+        }
+        if (skin.id === 'original_runner') {
+          material.color.copy(original.color);
+          material.emissive.copy(original.emissive);
+          material.emissiveIntensity = original.emissiveIntensity;
+          material.metalness = original.metalness;
+          material.roughness = original.roughness;
+          continue;
+        }
+        const tintStrength = material.map ? 0.42 : 0.88;
+        material.color.copy(original.color).lerp(new THREE.Color(targetColor), tintStrength);
+        material.metalness = Math.max(material.metalness, skin.appearance.metalness * 0.45);
+        material.roughness = Math.min(
+          1,
+          Math.max(0.22, material.roughness * 0.65 + skin.appearance.roughness * 0.35),
+        );
         if (skin.appearance.emissive !== undefined) {
           material.emissive.setHex(skin.appearance.emissive);
-          material.emissiveIntensity = 0.28;
-        } else {
-          material.emissive.setHex(0x000000);
-          material.emissiveIntensity = 0;
+          material.emissiveIntensity = 0.12;
         }
         material.needsUpdate = true;
       }
@@ -48,7 +78,6 @@ export class CharacterCustomizer {
     for (const accessory of accessories) {
       const group = this.createAccessory(accessory);
       this.attachToSlot(root, group, accessory);
-      root.add(group);
       this.accessoryGroups.set(accessory.id, group);
     }
   }
@@ -71,6 +100,7 @@ export class CharacterCustomizer {
     } else {
       const fallback = this.getFallbackPosition(accessory.slot);
       group.position.set(fallback[0], fallback[1], fallback[2]);
+      root.add(group);
     }
   }
 
@@ -139,6 +169,10 @@ export class CharacterCustomizer {
   }
 
   public dispose(): void {
+    for (const group of this.accessoryGroups.values()) {
+      group.parent?.remove(group);
+      this.disposeObject(group);
+    }
     this.accessoryGroups.clear();
   }
 }

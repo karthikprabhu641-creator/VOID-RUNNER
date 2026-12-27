@@ -20,6 +20,7 @@ export class PlayerModel {
   private animations: THREE.AnimationClip[] = [];
   private usingFallback = false;
   private readonly fallbackDisposables: Array<{ dispose: () => void }> = [];
+  private readonly clonedMaterials: THREE.Material[] = [];
   private readonly characterCustomizer = new CharacterCustomizer();
 
   constructor(assetManager: AssetManager, config: PlayerConfig) {
@@ -59,8 +60,18 @@ export class PlayerModel {
 
     model.traverse((child) => {
       if (child instanceof THREE.Mesh) {
+        if (Array.isArray(child.material)) {
+          child.material = child.material.map((material) => material.clone());
+        } else {
+          child.material = child.material.clone();
+        }
+        const cloned = Array.isArray(child.material) ? child.material : [child.material];
+        this.clonedMaterials.push(...cloned);
         child.castShadow = true;
         child.receiveShadow = true;
+        child.material instanceof Array
+          ? child.material.forEach((material) => this.configurePbrMaterial(material))
+          : this.configurePbrMaterial(child.material);
         // Prevent frustum-culling flicker on skinned meshes during animations.
         if (child instanceof THREE.SkinnedMesh) {
           child.frustumCulled = false;
@@ -74,6 +85,27 @@ export class PlayerModel {
     if (!bounds.isEmpty()) {
       const yCorrection = this.config.groundY - bounds.min.y;
       model.position.y += yCorrection;
+    }
+  }
+
+  private configurePbrMaterial(material: THREE.Material): void {
+    if (!(material instanceof THREE.MeshStandardMaterial)) {
+      return;
+    }
+    material.roughness = Math.min(material.roughness, 0.82);
+    material.envMapIntensity = 1.15;
+    for (const texture of [
+      material.map,
+      material.normalMap,
+      material.roughnessMap,
+      material.metalnessMap,
+      material.aoMap,
+    ]) {
+      if (texture) {
+        texture.anisotropy = 8;
+        texture.minFilter = THREE.LinearMipmapLinearFilter;
+        texture.magFilter = THREE.LinearFilter;
+      }
     }
   }
 
@@ -142,6 +174,7 @@ export class PlayerModel {
   }
 
   private clearCurrentModel(): void {
+    this.characterCustomizer.clearAccessories(this.root);
     if (this.modelScene) {
       this.root.remove(this.modelScene);
       this.modelScene = null;
@@ -150,6 +183,10 @@ export class PlayerModel {
       resource.dispose();
     }
     this.fallbackDisposables.length = 0;
+    for (const material of this.clonedMaterials) {
+      material.dispose();
+    }
+    this.clonedMaterials.length = 0;
     this.animations = [];
     this.usingFallback = false;
   }

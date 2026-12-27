@@ -40,6 +40,7 @@ export class Renderer {
 
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.setClearColor(0x090f18, 1);
 
     const width = Math.max(this.container.clientWidth, 1);
     const height = Math.max(this.container.clientHeight, 1);
@@ -98,7 +99,11 @@ export class Renderer {
   }
 
   public getShadowMapSize(): number {
-    return this.config.shadowMapSize;
+    return Math.min(this.config.shadowMapSize, this.renderer.capabilities.maxTextureSize);
+  }
+
+  public getMaxTextureSize(): number {
+    return this.renderer.capabilities.maxTextureSize;
   }
 
   public dispose(): void {

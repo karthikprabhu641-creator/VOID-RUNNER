@@ -31,8 +31,8 @@ export const QUALITY_PROFILES: Readonly<Record<GraphicsQuality, QualityProfile>>
     vegetationDensity: 1,
   },
   ultra: {
-    maxPixelRatio: 2.25,
-    shadowMapSize: 2560,
+    maxPixelRatio: 2,
+    shadowMapSize: 4096,
     shadowsEnabled: true,
     particleCount: 100,
     vegetationDensity: 1,

@@ -22,7 +22,7 @@ export interface GameSettings {
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
-  graphicsQuality: 'high',
+  graphicsQuality: 'ultra',
   resolutionScale: 1,
   postProcessing: true,
   shadows: 'high',

@@ -3,7 +3,7 @@ import type { TrackConfig } from '../world/TrackConfig';
 import type { WorldConfig } from '../worlds/WorldConfig';
 import { getWorldConfig } from '../worlds/WorldRegistry';
 
-const TEXTURE_SIZE = 256;
+const TEXTURE_SIZE = 1024;
 
 interface TextureSet {
   readonly color: THREE.DataTexture;
@@ -15,11 +15,11 @@ interface TextureSet {
 export class MaterialManager {
   private readonly textures: THREE.DataTexture[] = [];
   private readonly sharedMaterials: THREE.Material[] = [];
-  public readonly trunkGeometry = new THREE.CylinderGeometry(0.18, 0.28, 1, 7);
-  public readonly pineGeometry = new THREE.ConeGeometry(1, 1.8, 7);
-  public readonly canopyGeometry = new THREE.SphereGeometry(1, 12, 8);
-  public readonly bushGeometry = new THREE.SphereGeometry(0.85, 10, 7);
-  public readonly rockGeometry = new THREE.DodecahedronGeometry(0.65, 0);
+  public readonly trunkGeometry = new THREE.CylinderGeometry(0.18, 0.28, 1, 12);
+  public readonly pineGeometry = new THREE.ConeGeometry(1, 1.8, 12);
+  public readonly canopyGeometry = new THREE.SphereGeometry(1, 20, 14);
+  public readonly bushGeometry = new THREE.SphereGeometry(0.85, 16, 12);
+  public readonly rockGeometry = new THREE.DodecahedronGeometry(0.65, 1);
   public readonly grassGeometry = new THREE.ConeGeometry(0.12, 0.65, 3);
   public readonly buildingGeometry = new THREE.BoxGeometry(1, 1, 1);
   public readonly neonGeometry = new THREE.BoxGeometry(1, 1, 1);
@@ -53,7 +53,7 @@ export class MaterialManager {
     this.pineMaterial = this.addMaterial(new THREE.MeshStandardMaterial({
       color: 0x294b35,
       roughness: 0.88,
-      flatShading: true,
+      flatShading: false,
     }));
     this.canopyMaterial = this.addMaterial(new THREE.MeshStandardMaterial({
       color: 0x456b42,
@@ -66,7 +66,7 @@ export class MaterialManager {
     this.rockMaterial = this.addMaterial(new THREE.MeshStandardMaterial({
       color: 0x716e65,
       roughness: 0.94,
-      flatShading: true,
+      flatShading: false,
     }));
     this.grassMaterial = this.addMaterial(new THREE.MeshStandardMaterial({
       color: 0x526b3f,
@@ -119,6 +119,7 @@ export class MaterialManager {
     const broadNoise = createNoiseGrid(4);
     const detailNoise = createNoiseGrid(16);
     const grainNoise = createNoiseGrid(64);
+    const microNoise = createNoiseGrid(256);
     const sampleNoise = (grid: Float32Array, size: number, u: number, v: number): number => {
       const x = u * size;
       const y = v * size;
@@ -141,8 +142,9 @@ export class MaterialManager {
         const u = x / TEXTURE_SIZE;
         const v = y / TEXTURE_SIZE;
         const noise = sampleNoise(broadNoise, 4, u, v) * 0.55 +
-          sampleNoise(detailNoise, 16, u, v) * 0.3 +
-          sampleNoise(grainNoise, 64, u, v) * 0.15;
+          sampleNoise(detailNoise, 16, u, v) * 0.25 +
+          sampleNoise(grainNoise, 64, u, v) * 0.14 +
+          sampleNoise(microNoise, 256, u, v) * 0.06;
         heightData[index] = Math.round(noise * 255);
         const offset = index * 4;
         colorData[offset + 3] = 255;
@@ -193,6 +195,7 @@ export class MaterialManager {
       texture.generateMipmaps = true;
       texture.minFilter = THREE.LinearMipmapLinearFilter;
       texture.magFilter = THREE.LinearFilter;
+      texture.anisotropy = 8;
     }
     color.repeat.set(
       kind === 'asphalt' ? this.config.roadWidth / 4 : this.config.groundWidth / 10,
@@ -283,7 +286,7 @@ export class MaterialManager {
   public createRoadMaterial(): THREE.MeshStandardMaterial {
     this.asphaltTextures ??= this.createTexture('asphalt');
     const textures = this.asphaltTextures;
-    return new THREE.MeshStandardMaterial({
+    return new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       map: textures.color,
       normalMap: textures.normal,
@@ -291,6 +294,9 @@ export class MaterialManager {
       roughnessMap: textures.roughness,
       roughness: 0.92,
       metalness: 0.02,
+      clearcoat: 0.12,
+      clearcoatRoughness: 0.82,
+      envMapIntensity: 0.8,
     });
   }
 
