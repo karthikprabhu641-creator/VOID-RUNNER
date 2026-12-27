@@ -22,6 +22,7 @@ export class Obstacle {
   };
   private lane: LaneIndex = 0;
   private active = false;
+  private passed = false;
   private phase = 0;
   private readonly disposables: Array<{ dispose: () => void }> = [];
 
@@ -44,6 +45,7 @@ export class Obstacle {
     this.phase = seed * 0.013;
     this.group.visible = true;
     this.active = true;
+    this.passed = false;
     this.buildVisual(laneWidth);
     this.group.position.set(lane * laneWidth, 0, z);
   }
@@ -187,6 +189,14 @@ export class Obstacle {
 
   public isActive(): boolean {
     return this.active;
+  }
+
+  public markPassed(): boolean {
+    if (!this.active || this.passed) {
+      return false;
+    }
+    this.passed = true;
+    return true;
   }
 
   public deactivate(): void {

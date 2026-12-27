@@ -18,6 +18,10 @@ import { WorldManager } from '../worlds/WorldManager';
 import { getWorldConfig } from '../worlds/WorldRegistry';
 import type { WorldConfig, WorldId } from '../worlds/WorldConfig';
 import type { WorldLoadProgressListener } from '../worlds/WorldLoader';
+import { RunSessionManager, type RunResult, type RunSessionSnapshot } from '../systems/gameModes/RunSessionManager';
+import type { RunSelection } from '../systems/gameModes/RunSelection';
+import { RunPersistence } from '../systems/persistence/RunPersistence';
+import { PlayerAction } from '../player/PlayerInput';
 
 /**
  * Top-level game coordinator connecting rendering, scene management,
@@ -39,6 +43,13 @@ export class Game {
   private readonly graphicsManager: GraphicsManager;
   private readonly postProcessing: PostProcessing;
   private readonly worldManager: WorldManager;
+  private readonly runSession = new RunSessionManager();
+  private readonly runPersistence = new RunPersistence();
+  private readonly configuredInitialSpeed: number;
+  private readonly runUpdateListeners = new Set<(snapshot: RunSessionSnapshot) => void>();
+  private readonly runEndListeners = new Set<(result: RunResult) => void>();
+  private runSelection: RunSelection = { modeId: 'classic' };
+  private runUpdateAccumulator = 0;
   private runEnded = false;
   private initialized = false;
   private paused = false;
@@ -50,6 +61,7 @@ export class Game {
     initialWorld: WorldConfig = getWorldConfig('jungle'),
   ) {
     this.container = container;
+    this.configuredInitialSpeed = config.movement.forwardSpeed;
 
     const width = Math.max(container.clientWidth, 1);
     const height = Math.max(container.clientHeight, 1);
@@ -95,6 +107,18 @@ export class Game {
       this.obstacleManager,
       this.sceneManager,
     );
+    this.player.onAction((action) => {
+      if (action === PlayerAction.JUMP) {
+        this.runSession.recordJump();
+      } else if (action === PlayerAction.SLIDE) {
+        this.runSession.recordSlide();
+      } else {
+        this.runSession.recordLaneChange();
+      }
+    });
+    this.obstacleManager.onObstaclePassed(() => {
+      this.runSession.recordObstaclePassed();
+    });
 
     this.sceneManager.add(this.lighting.getObject3D());
     this.sceneManager.add(this.world.getObject3D());
@@ -141,6 +165,16 @@ export class Game {
   }
 
   private readonly handleUpdate = (deltaTime: number, _elapsedTime: number): void => {
+    const wasRunning = this.player.isRunningActive();
+    if (wasRunning && !this.runEnded) {
+      const mode = this.runSession.getModeConfig();
+      const speed = this.runSession.getSpeed(
+        this.runSession.getElapsedTime(),
+        this.configuredInitialSpeed,
+        mode.speedIncreasePerSecond,
+      );
+      this.player.setForwardSpeed(speed);
+    }
     this.world.update(deltaTime, this.player.isRunningActive());
     this.player.update(deltaTime);
 
@@ -160,8 +194,21 @@ export class Game {
         this.obstacleManager.getObstacles(),
       );
       if (collided) {
-        this.runEnded = true;
+        this.runSession.recordCollision();
         this.player.kill();
+        this.finishRun(this.runSession.fail('The runner collided with an obstacle.'));
+      }
+    }
+    if (wasRunning && !this.runEnded) {
+      this.runSession.advance(deltaTime, this.player.getForwardSpeed());
+      const result = this.runSession.update();
+      if (result) {
+        this.finishRun(result);
+      }
+      this.runUpdateAccumulator += deltaTime;
+      if (this.runUpdateAccumulator >= 0.2) {
+        this.runUpdateAccumulator %= 0.2;
+        this.emitRunUpdate();
       }
     }
     this.world.followPlayerZ(playerPos.z);
@@ -175,6 +222,35 @@ export class Game {
     );
     this.cameraManager.update(deltaTime);
   };
+
+  private finishRun(result: RunResult | undefined): void {
+    if (!result || this.runEnded) {
+      return;
+    }
+    this.runEnded = true;
+    if (this.player.isRunningActive()) {
+      this.player.setRunningActive(false);
+    }
+    const missionId = this.runSession.getMissionId();
+    this.runPersistence.recordRun(
+      result.stats,
+      missionId,
+      this.runSession.getChallengeId(),
+      result.outcome === 'completed',
+      result.objective?.current,
+    );
+    this.emitRunUpdate();
+    for (const listener of this.runEndListeners) {
+      listener(result);
+    }
+  }
+
+  private emitRunUpdate(): void {
+    const snapshot = this.runSession.getSnapshot();
+    for (const listener of this.runUpdateListeners) {
+      listener(snapshot);
+    }
+  }
 
   private readonly handleRender = (): void => {
     this.postProcessing.render(this.sceneManager.getScene(), this.cameraManager.getCamera());
@@ -197,6 +273,10 @@ export class Game {
     if (this.disposed) {
       throw new Error('Cannot start a disposed Game instance.');
     }
+    if (this.gameLoop.isRunning()) {
+      return;
+    }
+    this.beginRun();
     this.paused = false;
     this.runEnded = false;
     if (this.initialized) {
@@ -205,13 +285,68 @@ export class Game {
     this.gameLoop.start();
   }
 
+  private beginRun(): void {
+    this.player.reset();
+    this.obstacleManager.reset(this.player.getPosition().z);
+    this.runUpdateAccumulator = 0;
+    this.runSession.begin(
+      this.runSelection,
+      this.worldManager.getCurrentWorld().id,
+      this.configuredInitialSpeed,
+    );
+    this.player.setForwardSpeed(this.configuredInitialSpeed);
+    this.runPersistence.saveSelection(this.runSelection, this.worldManager.getCurrentWorld().id);
+    this.emitRunUpdate();
+  }
+
+  public restartRun(): void {
+    if (this.disposed) {
+      throw new Error('Cannot restart a disposed Game instance.');
+    }
+    this.gameLoop.stop();
+    this.beginRun();
+    this.paused = false;
+    this.runEnded = false;
+    this.player.setRunningActive(this.initialized);
+    this.gameLoop.start();
+  }
+
+  public setRunSelection(selection: RunSelection): void {
+    if (this.gameLoop.isRunning()) {
+      throw new Error('Run selection cannot be changed while a game is active.');
+    }
+    this.runSelection = selection;
+  }
+
+  public getRunSelection(): RunSelection {
+    return this.runSelection;
+  }
+
+  public getRunSnapshot(): RunSessionSnapshot {
+    return this.runSession.getSnapshot();
+  }
+
+  public getPersistentRunData() {
+    return this.runPersistence.getData();
+  }
+
+  public onRunUpdate(listener: (snapshot: RunSessionSnapshot) => void): () => void {
+    this.runUpdateListeners.add(listener);
+    return () => this.runUpdateListeners.delete(listener);
+  }
+
+  public onRunEnd(listener: (result: RunResult) => void): () => void {
+    this.runEndListeners.add(listener);
+    return () => this.runEndListeners.delete(listener);
+  }
+
   public stop(): void {
     this.player.setRunningActive(false);
     this.gameLoop.stop();
   }
 
   public setPaused(paused: boolean): void {
-    if (this.disposed || this.paused === paused) {
+    if (this.disposed || this.runEnded || this.paused === paused) {
       return;
     }
     this.paused = paused;
@@ -263,6 +398,8 @@ export class Game {
     }
     this.disposed = true;
 
+    this.runUpdateListeners.clear();
+    this.runEndListeners.clear();
     window.removeEventListener('resize', this.handleResize);
     this.gameLoop.dispose();
     this.player.dispose();

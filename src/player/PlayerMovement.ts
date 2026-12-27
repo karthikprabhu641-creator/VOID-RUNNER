@@ -38,10 +38,16 @@ export class PlayerMovement {
   private visualSlideBlend = 0;
   private visualAirPitchX = 0;
   private readonly laneListeners = new Set<LaneChangeListener>();
+  private readonly startPosition: THREE.Vector3;
 
   constructor(config: MovementConfig, startPosition?: { x: number; y: number; z: number }) {
     this.config = config;
     this.forwardSpeed = config.forwardSpeed;
+    this.startPosition = new THREE.Vector3(
+      startPosition?.x ?? 0,
+      startPosition?.y ?? config.groundY,
+      startPosition?.z ?? 0,
+    );
     this.position.set(
       startPosition?.x ?? 0,
       startPosition?.y ?? config.groundY,
@@ -244,7 +250,7 @@ export class PlayerMovement {
 
   public reset(): void {
     this.laneIndex = 0;
-    this.position.set(0, this.config.groundY, 0);
+    this.position.copy(this.startPosition);
     this.velocityY = 0;
     this.grounded = true;
     this.sliding = false;
@@ -254,6 +260,8 @@ export class PlayerMovement {
     this.visualLeanZ = 0;
     this.visualSlideBlend = 0;
     this.visualAirPitchX = 0;
+    this.forwardSpeed = this.config.forwardSpeed;
+    this.active = false;
   }
 
   public dispose(): void {

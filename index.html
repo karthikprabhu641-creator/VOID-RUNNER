@@ -14,7 +14,27 @@
         <div class="world-select-panel">
           <p class="world-eyebrow">VOID RUNNER / WORLD SELECT</p>
           <h1 id="world-select-title">Choose your run</h1>
-          <p class="world-intro">Select an environment. Every route uses the same runner and controls.</p>
+          <p class="world-intro">Choose a mode, set its objective, and select an environment.</p>
+          <h2 class="selection-heading">Game mode</h2>
+          <div id="mode-cards" class="mode-cards" role="group" aria-label="Available game modes"></div>
+          <div id="mission-options" class="run-options" hidden>
+            <label for="mission-select">Mission objective</label>
+            <select id="mission-select" class="run-select"></select>
+            <p id="mission-description" class="option-description"></p>
+          </div>
+          <div id="challenge-options" class="run-options challenge-options" hidden>
+            <label for="challenge-select">Challenge</label>
+            <select id="challenge-select" class="run-select"></select>
+            <label for="challenge-difficulty">Difficulty</label>
+            <select id="challenge-difficulty" class="run-select">
+              <option value="Easy">Easy</option>
+              <option value="Medium">Medium</option>
+              <option value="Hard">Hard</option>
+              <option value="Extreme">Extreme</option>
+            </select>
+            <p id="challenge-description" class="option-description"></p>
+          </div>
+          <h2 class="selection-heading">World</h2>
           <div class="world-cards" role="group" aria-label="Available worlds">
             <button type="button" class="world-card is-selected" data-world-id="jungle" aria-pressed="true">
               <span class="world-preview preview-jungle" aria-hidden="true"></span>
@@ -46,15 +66,43 @@
           </div>
         </div>
       </section>
+      <div id="run-countdown" class="run-countdown" hidden aria-live="assertive"></div>
       <div id="character-preview" class="character-preview" aria-label="Runner Controls Status" hidden>
         <span class="preview-label">World: <strong id="player-world-label">Jungle Run</strong></span>
         <span class="preview-label">State: <strong id="player-state-label">IDLE</strong></span>
         <span class="preview-label">Lane: <strong id="player-lane-label">CENTER</strong></span>
+        <span class="preview-label">Mode: <strong id="run-mode-label">CLASSIC ENDLESS</strong></span>
         <div class="preview-actions">
           <button type="button" id="btn-toggle-run" class="preview-btn is-active">Pause</button>
         </div>
         <span class="preview-hint">A/D or ←/→ Lane • W/↑/Space Jump • S/↓ Slide</span>
       </div>
+      <section id="run-hud" class="run-hud" hidden aria-label="Run statistics">
+        <div class="run-hud-row"><span>Distance</span><strong id="hud-distance">0 m</strong></div>
+        <div class="run-hud-row"><span>Time</span><strong id="hud-time">0.0 s</strong></div>
+        <div class="run-hud-row"><span>Avoided</span><strong id="hud-avoided">0</strong></div>
+        <div class="run-hud-row"><span>Jumps / slides</span><strong id="hud-actions">0 / 0</strong></div>
+        <div class="run-hud-row"><span>Objective</span><strong id="hud-objective">Free run</strong></div>
+        <div class="run-progress"><span id="hud-progress"></span></div>
+      </section>
+      <section id="run-results" class="run-results" hidden aria-labelledby="results-title">
+        <div class="results-panel">
+          <p class="world-eyebrow">VOID RUNNER / RUN REPORT</p>
+          <h2 id="results-title">Run complete</h2>
+          <p id="results-reason" class="world-intro"></p>
+          <div class="results-grid">
+            <div><span>Distance</span><strong id="results-distance">0 m</strong></div>
+            <div><span>Survival</span><strong id="results-time">0 s</strong></div>
+            <div><span>Obstacles avoided</span><strong id="results-avoided">0</strong></div>
+            <div><span>Jumps / slides</span><strong id="results-actions">0 / 0</strong></div>
+          </div>
+          <p id="results-record" class="option-description"></p>
+          <div class="results-actions">
+            <button type="button" id="btn-retry-run" class="start-game-btn">Run Again</button>
+            <button type="button" id="btn-return-menu" class="preview-btn">Mode Select</button>
+          </div>
+        </div>
+      </section>
       <div id="webgl-error" class="error-overlay" role="alert" hidden>
         <div class="error-card">
           <h1>WebGL Unavailable</h1>

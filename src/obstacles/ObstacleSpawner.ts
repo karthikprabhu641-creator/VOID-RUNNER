@@ -10,6 +10,7 @@ export interface ObstacleSpawnPattern {
 
 export class ObstacleSpawner {
   private seed: number;
+  private readonly initialSeed: number;
   private nextSpawnZ: number | null = null;
   private waitingForCapacity = false;
   private readonly lanes: readonly LaneIndex[] = [-1, 0, 1];
@@ -22,7 +23,8 @@ export class ObstacleSpawner {
   ];
 
   constructor(seed: number) {
-    this.seed = seed >>> 0;
+    this.initialSeed = seed >>> 0;
+    this.seed = this.initialSeed;
   }
 
   private random(): number {
@@ -95,6 +97,7 @@ export class ObstacleSpawner {
   }
 
   public reset(playerZ = 0): void {
+    this.seed = this.initialSeed;
     this.nextSpawnZ = playerZ - 72;
     this.waitingForCapacity = false;
   }

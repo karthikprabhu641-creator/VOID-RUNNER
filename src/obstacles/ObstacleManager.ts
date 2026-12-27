@@ -7,6 +7,8 @@ import type { Obstacle } from './Obstacle';
 import type { WorldConfig, ObstaclePalette } from '../worlds/WorldConfig';
 import { getWorldConfig } from '../worlds/WorldRegistry';
 
+export type ObstaclePassListener = (obstacle: Obstacle) => void;
+
 export class ObstacleManager {
   private readonly group = new THREE.Group();
   private readonly pool = new ObstaclePool();
@@ -16,6 +18,7 @@ export class ObstacleManager {
   private elapsedTime = 0;
   private disposed = false;
   private palette: ObstaclePalette = getWorldConfig('jungle').obstacles;
+  private readonly passListeners = new Set<ObstaclePassListener>();
 
   constructor(
     laneWidth: number,
@@ -33,6 +36,14 @@ export class ObstacleManager {
     this.elapsedTime += deltaTime;
 
     for (const obstacle of this.active) {
+      if (
+        playerZ < obstacle.getPosition().z - obstacle.getBounds().depth / 2 - 1.7 &&
+        obstacle.markPassed()
+      ) {
+        for (const listener of this.passListeners) {
+          listener(obstacle);
+        }
+      }
       if (obstacle.getPosition().z > playerZ + this.config.recycleDistance) {
         this.group.remove(obstacle.getObject3D());
         this.pool.release(obstacle);
@@ -87,6 +98,21 @@ export class ObstacleManager {
     return this.active.size;
   }
 
+  public onObstaclePassed(listener: ObstaclePassListener): () => void {
+    this.passListeners.add(listener);
+    return () => this.passListeners.delete(listener);
+  }
+
+  public reset(playerZ = 0): void {
+    for (const obstacle of this.active) {
+      this.group.remove(obstacle.getObject3D());
+      this.pool.release(obstacle);
+    }
+    this.active.clear();
+    this.spawner.reset(playerZ);
+    this.elapsedTime = 0;
+  }
+
   public setWorldConfig(worldConfig: WorldConfig): void {
     this.palette = worldConfig.obstacles;
     for (const obstacle of this.active) {
@@ -99,6 +125,7 @@ export class ObstacleManager {
       return;
     }
     this.disposed = true;
+    this.passListeners.clear();
     this.active.clear();
     this.group.clear();
     this.pool.dispose();

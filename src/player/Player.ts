@@ -43,6 +43,7 @@ export class Player {
   private pendingRight = 0;
   private pendingJump = false;
   private pendingSlide = false;
+  private readonly actionListeners = new Set<(action: PlayerAction) => void>();
 
   constructor(
     assetManager: AssetManager,
@@ -135,6 +136,17 @@ export class Player {
     return this.movement.onLaneChange(listener);
   }
 
+  public onAction(listener: (action: PlayerAction) => void): () => void {
+    this.actionListeners.add(listener);
+    return () => this.actionListeners.delete(listener);
+  }
+
+  private emitAction(action: PlayerAction): void {
+    for (const listener of this.actionListeners) {
+      listener(action);
+    }
+  }
+
   private readonly collectAction = (action: PlayerAction): void => {
     switch (action) {
       case PlayerAction.MOVE_LEFT:
@@ -163,16 +175,24 @@ export class Player {
     // Opposite horizontal inputs in the same frame cancel cleanly; otherwise move 1 lane.
     const netHorizontal = this.pendingRight - this.pendingLeft;
     if (netHorizontal < 0) {
-      this.movement.moveLeft();
+      if (this.movement.moveLeft()) {
+        this.emitAction(PlayerAction.MOVE_LEFT);
+      }
     } else if (netHorizontal > 0) {
-      this.movement.moveRight();
+      if (this.movement.moveRight()) {
+        this.emitAction(PlayerAction.MOVE_RIGHT);
+      }
     }
 
     // Resolve vertical/posture actions cleanly without jump+slide conflict.
     if (this.pendingJump) {
-      this.movement.jump();
+      if (this.movement.jump()) {
+        this.emitAction(PlayerAction.JUMP);
+      }
     } else if (this.pendingSlide) {
-      this.movement.slide();
+      if (this.movement.slide()) {
+        this.emitAction(PlayerAction.SLIDE);
+      }
     }
   }
 
@@ -264,6 +284,24 @@ export class Player {
     this.setState(PlayerState.DEAD);
   }
 
+  public reset(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.input.setEnabled(false);
+    this.input.clearQueue();
+    this.movement.reset();
+    this.root.position.copy(this.movement.getPosition());
+    this.model.getRoot().scale.set(1, 1, 1);
+    this.model.getRoot().rotation.set(0, 0, 0);
+    if (this.stateMachine.getState() !== PlayerState.IDLE) {
+      this.stateMachine.transitionTo(PlayerState.IDLE);
+    }
+    if (this.initialized) {
+      this.animator.play('idle', 0);
+    }
+  }
+
   public getInput(): PlayerInput {
     return this.input;
   }
@@ -291,6 +329,7 @@ export class Player {
     this.disposed = true;
 
     this.input.dispose();
+    this.actionListeners.clear();
     this.movement.dispose();
     this.animator.dispose();
     this.model.dispose();
