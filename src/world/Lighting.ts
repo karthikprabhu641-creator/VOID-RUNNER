@@ -70,6 +70,14 @@ export class Lighting {
     return this.group;
   }
 
+  public setQuality(shadowMapSize: number, shadowsEnabled: boolean): void {
+    this.sunLight.castShadow = shadowsEnabled;
+    this.sunLight.shadow.map?.dispose();
+    this.sunLight.shadow.map = null;
+    const size = Math.max(256, Math.floor(shadowMapSize));
+    this.sunLight.shadow.mapSize.set(size, size);
+  }
+
   public dispose(): void {
     this.sunLight.shadow.map?.dispose();
     this.hemisphereLight.dispose();

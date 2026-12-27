@@ -181,6 +181,12 @@ export class Player {
       return;
     }
 
+    if (this.stateMachine.getState() === PlayerState.DEAD) {
+      this.animator.update(deltaTime);
+      this.stateMachine.update(deltaTime);
+      return;
+    }
+
     this.processInputs();
 
     const step = this.movement.update(deltaTime);
@@ -247,6 +253,15 @@ export class Player {
 
   public isSliding(): boolean {
     return this.movement.isSliding();
+  }
+
+  public kill(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.movement.setActive(false);
+    this.input.setEnabled(false);
+    this.setState(PlayerState.DEAD);
   }
 
   public getInput(): PlayerInput {

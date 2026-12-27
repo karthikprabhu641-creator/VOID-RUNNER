@@ -9,11 +9,13 @@ export class Renderer {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly container: HTMLElement;
   private readonly config: RendererConfig;
+  private maxPixelRatio: number;
   private isContextLost = false;
 
   constructor(container: HTMLElement, config: RendererConfig) {
     this.container = container;
     this.config = config;
+    this.maxPixelRatio = config.maxPixelRatio;
 
     try {
       this.renderer = new THREE.WebGLRenderer({
@@ -68,10 +70,16 @@ export class Renderer {
   public resize(width: number, height: number): void {
     const safeWidth = Math.max(width, 1);
     const safeHeight = Math.max(height, 1);
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, this.config.maxPixelRatio);
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, this.maxPixelRatio);
 
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(safeWidth, safeHeight, false);
+  }
+
+  public setQuality(maxPixelRatio: number, shadowsEnabled: boolean): void {
+    this.maxPixelRatio = Math.max(1, maxPixelRatio);
+    this.renderer.shadowMap.enabled = shadowsEnabled;
+    this.resize(this.container.clientWidth, this.container.clientHeight);
   }
 
   public render(scene: THREE.Scene, camera: THREE.Camera): void {

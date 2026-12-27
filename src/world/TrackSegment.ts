@@ -1,29 +1,31 @@
 import * as THREE from 'three';
 import type { TrackConfig } from './TrackConfig';
-import { EnvironmentManager } from './EnvironmentManager';
+import type { MaterialManager } from '../graphics/MaterialManager';
+import { VegetationManager } from '../environment/VegetationManager';
 
 export class TrackSegment {
   private readonly group = new THREE.Group();
   private readonly disposables: Array<{ dispose: () => void }> = [];
   private readonly startLine: THREE.Mesh;
   private roadMesh!: THREE.Mesh;
-  private environment?: EnvironmentManager;
+  private readonly vegetation: VegetationManager;
   private segmentIndex = 0;
 
   constructor(
     private readonly config: TrackConfig,
     segmentIndex: number,
     private readonly segmentLength: number,
+    materials: MaterialManager,
   ) {
     this.group.name = 'TrackSegment';
     this.startLine = this.buildStartLine();
-    this.buildGround();
-    this.buildRoad();
+    this.buildGround(materials);
+    this.buildRoad(materials);
     this.buildLaneMarkers();
     this.buildCurbs();
     this.buildLandmarks();
-    this.environment = new EnvironmentManager(config);
-    this.environment.build(this.group, segmentIndex);
+    this.vegetation = new VegetationManager(config, materials, segmentLength);
+    this.group.add(this.vegetation.getObject3D());
     this.setIndex(segmentIndex);
   }
 
@@ -36,16 +38,12 @@ export class TrackSegment {
     return this.config.roadStartZ - this.segmentLength / 2 - this.segmentIndex * this.segmentLength;
   }
 
-  private buildGround(): void {
+  private buildGround(materials: MaterialManager): void {
     const geometry = this.trackDisposable(new THREE.PlaneGeometry(
       this.config.groundWidth,
       this.segmentLength,
     ));
-    const material = this.trackDisposable(new THREE.MeshStandardMaterial({
-      color: 0x4b5c4a,
-      roughness: 0.95,
-      metalness: 0,
-    }));
+    const material = this.trackDisposable(materials.createGroundMaterial());
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = 'SegmentGround';
     mesh.rotation.x = -Math.PI / 2;
@@ -54,17 +52,13 @@ export class TrackSegment {
     this.group.add(mesh);
   }
 
-  private buildRoad(): void {
+  private buildRoad(materials: MaterialManager): void {
     const geometry = this.trackDisposable(new THREE.BoxGeometry(
       this.config.roadWidth,
       0.1,
       this.segmentLength,
     ));
-    const material = this.trackDisposable(new THREE.MeshStandardMaterial({
-      color: 0x262d38,
-      roughness: 0.85,
-      metalness: 0.08,
-    }));
+    const material = this.trackDisposable(materials.createRoadMaterial());
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = 'SegmentRoad';
     mesh.position.y = -0.05;
@@ -219,10 +213,18 @@ export class TrackSegment {
     this.startLine.position.z = index === 0 ? -this.group.position.z : 0;
 
     const variation = ((index % 4) + 4) % 4;
-    const roadColors = [0x262d38, 0x29313d, 0x232a35, 0x2d3540];
+    const roadColors = [0xffffff, 0xfcfcfc, 0xf9fafa, 0xfdfbf8];
     const roadMaterial = this.roadMesh.material as THREE.MeshStandardMaterial;
     roadMaterial.color.setHex(roadColors[variation]);
-    this.environment?.setSegmentIndex(index);
+    this.vegetation.setSegmentIndex(index);
+  }
+
+  public update(deltaTime: number, active: boolean): void {
+    this.vegetation.update(deltaTime, active);
+  }
+
+  public setVegetationDensity(density: number): void {
+    this.vegetation.setDensity(density);
   }
 
   public getIndex(): number {
@@ -234,6 +236,7 @@ export class TrackSegment {
   }
 
   public dispose(): void {
+    this.vegetation.dispose();
     for (const resource of this.disposables) {
       resource.dispose();
     }

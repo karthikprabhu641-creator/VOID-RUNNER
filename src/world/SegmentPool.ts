@@ -1,5 +1,6 @@
 import { TrackSegment } from './TrackSegment';
 import type { TrackConfig } from './TrackConfig';
+import type { MaterialManager } from '../graphics/MaterialManager';
 
 export class SegmentPool {
   private readonly available: TrackSegment[] = [];
@@ -8,6 +9,7 @@ export class SegmentPool {
 
   constructor(
     private readonly config: TrackConfig,
+    private readonly materials: MaterialManager,
   ) {
     this.segmentLength = config.segmentLength;
   }
@@ -15,7 +17,7 @@ export class SegmentPool {
   public acquire(index: number): TrackSegment {
     const segment =
       this.available.pop() ??
-      new TrackSegment(this.config, index, this.segmentLength);
+      new TrackSegment(this.config, index, this.segmentLength, this.materials);
     segment.setIndex(index);
     this.allocated.add(segment);
     return segment;

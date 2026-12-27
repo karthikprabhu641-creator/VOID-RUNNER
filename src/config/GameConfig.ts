@@ -2,6 +2,14 @@ import { type CameraConfig, DEFAULT_CAMERA_CONFIG } from '../camera/CameraConfig
 import { DEFAULT_PLAYER_CONFIG, type PlayerConfig } from '../player/PlayerConfig';
 import { DEFAULT_MOVEMENT_CONFIG, type MovementConfig } from './MovementConfig';
 import type { TrackConfig } from '../world/TrackConfig';
+import type { ObstacleConfig } from '../obstacles/ObstacleConfig';
+import { DEFAULT_OBSTACLE_CONFIG } from '../obstacles/ObstacleConfig';
+import type { CollisionConfig } from '../physics/CollisionConfig';
+import { DEFAULT_COLLISION_CONFIG } from '../physics/CollisionConfig';
+import type { EnvironmentConfig } from '../environment/EnvironmentConfig';
+import { DEFAULT_ENVIRONMENT_CONFIG } from '../environment/EnvironmentConfig';
+import type { GraphicsConfig } from '../graphics/GraphicsConfig';
+import { DEFAULT_GRAPHICS_CONFIG } from '../graphics/GraphicsConfig';
 export type { TrackConfig } from '../world/TrackConfig';
 
 export interface Vector3Config {
@@ -56,6 +64,10 @@ export interface GameConfig {
   readonly loop: GameLoopConfig;
   readonly player: PlayerConfig;
   readonly movement: MovementConfig;
+  readonly obstacles: ObstacleConfig;
+  readonly collision: CollisionConfig;
+  readonly environment: EnvironmentConfig;
+  readonly graphics: GraphicsConfig;
 }
 
 export const DEFAULT_GAME_CONFIG: GameConfig = {
@@ -86,7 +98,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
     roadStartZ: 20,
     curbWidth: 0.45,
     curbHeight: 0.24,
-    groundWidth: 280,
+    groundWidth: 1200,
     groundLength: 320,
   },
   lighting: {
@@ -109,4 +121,8 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   },
   player: DEFAULT_PLAYER_CONFIG,
   movement: DEFAULT_MOVEMENT_CONFIG,
+  obstacles: DEFAULT_OBSTACLE_CONFIG,
+  collision: DEFAULT_COLLISION_CONFIG,
+  environment: DEFAULT_ENVIRONMENT_CONFIG,
+  graphics: DEFAULT_GRAPHICS_CONFIG,
 };

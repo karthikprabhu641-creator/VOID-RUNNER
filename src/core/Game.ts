@@ -8,6 +8,12 @@ import { World } from '../world/World';
 import { GameLoop } from './GameLoop';
 import { Renderer } from './Renderer';
 import { SceneManager } from './SceneManager';
+import { ObstacleManager } from '../obstacles/ObstacleManager';
+import { PhysicsWorld } from '../physics/PhysicsWorld';
+import { EnvironmentManager } from '../environment/EnvironmentManager';
+import { GraphicsManager } from '../graphics/GraphicsManager';
+import type { GraphicsQuality } from '../graphics/QualitySettings';
+import { PostProcessing } from '../graphics/PostProcessing';
 
 /**
  * Top-level game coordinator connecting rendering, scene management,
@@ -23,6 +29,12 @@ export class Game {
   private readonly assetManager: AssetManager;
   private readonly player: Player;
   private readonly gameLoop: GameLoop;
+  private readonly obstacleManager: ObstacleManager;
+  private readonly physicsWorld: PhysicsWorld;
+  private readonly environment: EnvironmentManager;
+  private readonly graphicsManager: GraphicsManager;
+  private readonly postProcessing: PostProcessing;
+  private runEnded = false;
   private initialized = false;
   private paused = false;
   private disposed = false;
@@ -39,12 +51,37 @@ export class Game {
     this.cameraManager.setGroundY(config.movement.groundY);
 
     this.lighting = new Lighting(config.lighting, this.renderer.getShadowMapSize());
+    this.environment = new EnvironmentManager(
+      this.sceneManager.getScene(),
+      config.environment,
+      config.scene,
+      config.lighting,
+    );
     this.world = new World(config.track);
     this.assetManager = new AssetManager();
     this.player = new Player(this.assetManager, config.player, config.movement);
+    this.obstacleManager = new ObstacleManager(
+      config.track.laneWidth,
+      config.obstacles,
+    );
+    this.physicsWorld = new PhysicsWorld(config.collision);
+    this.postProcessing = new PostProcessing(
+      this.renderer.getWebGLRenderer(),
+      config.graphics.postProcessingEnabled,
+    );
+    this.graphicsManager = new GraphicsManager(
+      this.renderer,
+      this.lighting,
+      this.environment,
+      this.postProcessing,
+      config.graphics,
+      this.world,
+    );
+    this.graphicsManager.setQuality(config.graphics.quality);
 
     this.sceneManager.add(this.lighting.getObject3D());
     this.sceneManager.add(this.world.getObject3D());
+    this.sceneManager.add(this.obstacleManager.getObject3D());
     this.sceneManager.add(this.player.getObject3D());
 
     // Initialize procedural PBR environment reflections using the underlying WebGLRenderer.
@@ -87,10 +124,29 @@ export class Game {
   }
 
   private readonly handleUpdate = (deltaTime: number, _elapsedTime: number): void => {
-    this.world.update(deltaTime);
+    this.world.update(deltaTime, this.player.isRunningActive());
     this.player.update(deltaTime);
 
     const playerPos = this.player.getPosition();
+    this.environment.update(
+      deltaTime,
+      playerPos,
+      this.player.isRunningActive(),
+    );
+    if (!this.runEnded) {
+      this.obstacleManager.update(deltaTime, playerPos.z);
+      const collided = this.physicsWorld.collisions.update(
+        deltaTime,
+        playerPos,
+        this.player.getColliderHeight(),
+        this.player.isSliding(),
+        this.obstacleManager.getObstacles(),
+      );
+      if (collided) {
+        this.runEnded = true;
+        this.player.kill();
+      }
+    }
     this.world.followPlayerZ(playerPos.z);
     this.lighting.followPlayerZ(playerPos.z);
 
@@ -104,7 +160,7 @@ export class Game {
   };
 
   private readonly handleRender = (): void => {
-    this.renderer.render(this.sceneManager.getScene(), this.cameraManager.getCamera());
+    this.postProcessing.render(this.sceneManager.getScene(), this.cameraManager.getCamera());
   };
 
   private readonly handleResize = (): void => {
@@ -113,6 +169,7 @@ export class Game {
 
     this.renderer.resize(width, height);
     this.cameraManager.resize(width, height);
+    this.postProcessing.resize(width, height);
   };
 
   public onAssetProgress(listener: ProgressListener): () => void {
@@ -124,6 +181,7 @@ export class Game {
       throw new Error('Cannot start a disposed Game instance.');
     }
     this.paused = false;
+    this.runEnded = false;
     if (this.initialized) {
       this.player.setRunningActive(true);
     }
@@ -159,6 +217,18 @@ export class Game {
     return this.player;
   }
 
+  public setGraphicsQuality(quality: GraphicsQuality): void {
+    this.graphicsManager.setQuality(quality);
+  }
+
+  public getGraphicsQuality(): GraphicsQuality {
+    return this.graphicsManager.getQuality();
+  }
+
+  public setPostProcessingEnabled(enabled: boolean): void {
+    this.graphicsManager.setPostProcessingEnabled(enabled);
+  }
+
   public dispose(): void {
     if (this.disposed) {
       return;
@@ -168,8 +238,12 @@ export class Game {
     window.removeEventListener('resize', this.handleResize);
     this.gameLoop.dispose();
     this.player.dispose();
+    this.obstacleManager.dispose();
+    this.physicsWorld.dispose();
     this.world.dispose();
     this.lighting.dispose();
+    this.environment.dispose();
+    this.postProcessing.dispose();
     this.assetManager.dispose();
     this.sceneManager.dispose();
     this.renderer.dispose();

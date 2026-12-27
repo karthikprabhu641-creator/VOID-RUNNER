@@ -238,6 +238,23 @@ Development is divided into 12 sequential phases.
 - Old rear segments recycled through a bounded pool
 - Stable segment and landmark geometry for continuous forward movement
 
+### Phase 5 — Obstacles and Collision
+
+- Ground, overhead, blocking, moving, and hazard obstacles
+- Seeded procedural fair-pattern spawning
+- AABB collision checks with standing and sliding player volumes
+- Basic death-state integration
+- Object-pooled obstacle recycling
+
+### Phase 6 — Environment and Graphics
+
+- Procedurally generated, tileable asphalt and ground PBR maps
+- Instanced roadside trees, bushes, rocks, and grass on reusable track segments
+- Atmospheric sky, distance fog, and bounded ambient particles
+- Subtle vegetation wind animation with pause-aware updates
+- Low, medium, and high graphics profiles for shadows, pixel ratio, foliage, and particles
+- Optional high-quality bloom post-processing, disabled by default
+
 ### Milestone 2 — Visual Alpha
 
 - Realistic character
