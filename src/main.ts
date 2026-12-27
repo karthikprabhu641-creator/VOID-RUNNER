@@ -13,6 +13,16 @@ import { CHALLENGE_REGISTRY } from './systems/challenges/ChallengeConfig';
 import { RunPersistence } from './systems/persistence/RunPersistence';
 import type { RunSessionSnapshot } from './systems/gameModes/RunSessionManager';
 import type { RunResult } from './systems/gameModes/RunSessionManager';
+import { PlayerProfileManager } from './systems/progression/PlayerProfileManager';
+import { getLevelProgress } from './systems/progression/xp/XPCalculator';
+import { ACHIEVEMENT_REGISTRY } from './systems/progression/achievements/AchievementRegistry';
+import { DailyChallengeManager } from './systems/progression/dailyChallenges/DailyChallengeManager';
+import type { ProgressionEvent } from './systems/progression/ProgressionEvents';
+import { CustomizationManager } from './systems/customization/CustomizationManager';
+import { CharacterPreview } from './systems/customization/CharacterPreview';
+import { RARITY_COLORS } from './systems/customization/CharacterConfig';
+import { ACCESSORY_REGISTRY } from './systems/customization/accessories/AccessoryRegistry';
+import { CosmeticShop } from './systems/customization/shop/CosmeticShop';
 
 function showWebGLError(message: string): void {
   const errorOverlay = document.getElementById('webgl-error');
@@ -174,6 +184,11 @@ async function bootstrap(): Promise<void> {
 
   const worldLoader = new WorldLoader();
   const persistence = new RunPersistence();
+  const progressionManager = new PlayerProfileManager();
+  const dailyChallengeManager = new DailyChallengeManager(progressionManager);
+  const customizationManager = new CustomizationManager(progressionManager);
+  const cosmeticShop = new CosmeticShop(progressionManager, customizationManager);
+  let characterPreview: CharacterPreview | null = null;
   const previousSelection = persistence.getData().lastSelection;
   let selectedWorldId: WorldId = previousSelection.worldId;
   let selectedModeId: GameModeId = previousSelection.modeId;
@@ -255,6 +270,94 @@ async function bootstrap(): Promise<void> {
     startButton.disabled = selectedModeId === 'world_challenge' && challengeSelect.options.length === 0;
   };
 
+  const showNotification = (event: ProgressionEvent): void => {
+    const container = requireElement('reward-notifications');
+    const item = document.createElement('div');
+    item.className = 'reward-notification';
+    if (event.type === 'level') {
+      item.classList.add('level-up');
+      item.innerHTML = `<strong>LEVEL UP</strong><span>Reached level ${event.level}</span>`;
+    } else if (event.type === 'achievement') {
+      item.innerHTML = `<strong>ACHIEVEMENT UNLOCKED</strong><span>${event.name}</span>`;
+    } else if (event.type === 'daily') {
+      item.innerHTML = '<strong>DAILY CHALLENGE</strong><span>Challenge complete</span>';
+    } else if (event.type === 'xp') {
+      item.innerHTML = `<strong>+${event.xp} XP</strong><span>${event.source}</span>`;
+    } else {
+      item.innerHTML = `<strong>+${event.coins} COINS</strong><span>${event.source}</span>`;
+    }
+    container.append(item);
+    while (container.children.length > 4) {
+      container.firstElementChild?.remove();
+    }
+    window.setTimeout(() => item.remove(), event.type === 'level' ? 5000 : 3200);
+  };
+
+  const renderProgressionDashboard = (): void => {
+    dailyChallengeManager.ensureToday();
+    const profile = progressionManager.getProfile();
+    const level = getLevelProgress(profile);
+    requireElement('progress-level').textContent = String(profile.level);
+    requireElement('progress-xp-bar').style.width = `${level.progressRatio * 100}%`;
+    requireElement('progress-xp-label').textContent = `${profile.currentXP} / ${level.xpRequired} XP`;
+    requireElement('progress-coins').textContent = String(profile.coinBalance);
+    requireElement('progress-total-xp').textContent = String(profile.totalXP);
+    requireElement('progress-missions').textContent = String(profile.statistics.totalMissionsCompleted);
+    requireElement('progress-achievements').textContent =
+      `${profile.totalAchievementsUnlocked} / ${ACHIEVEMENT_REGISTRY.length}`;
+
+    const dailyContainer = requireElement('progress-daily');
+    dailyContainer.replaceChildren();
+    for (const challenge of dailyChallengeManager.getChallenges()) {
+      const card = document.createElement('article');
+      card.className = 'progress-card';
+      const progressRatio = Math.max(0, Math.min(100, challenge.progress / challenge.target * 100));
+      card.innerHTML =
+        `<div><strong>${challenge.title}</strong><span>${challenge.complete ? 'Complete' : `${challenge.progress} / ${challenge.target}`}</span></div>` +
+        `<p>${challenge.description}</p>` +
+        `<div class="progress-card-bar"><span style="width:${progressRatio}%"></span></div>` +
+        `<small>+${challenge.xpReward} XP • +${challenge.coinReward} coins</small>`;
+      dailyContainer.append(card);
+    }
+
+    const achievementsContainer = requireElement('progress-achievements-section');
+    achievementsContainer.replaceChildren();
+    for (const achievement of ACHIEVEMENT_REGISTRY) {
+      const stored = profile.achievements[achievement.id];
+      const card = document.createElement('article');
+      card.className = `progress-card achievement-card${stored?.unlocked ? ' unlocked' : ''}`;
+      card.innerHTML =
+        `<div class="achievement-icon">${achievement.icon}</div>` +
+        `<div><strong>${achievement.name}</strong><span>${stored?.unlocked ? 'Unlocked' : 'Locked'}</span></div>` +
+        `<p>${achievement.description}</p>` +
+        `<small>${achievement.category} • +${achievement.xpReward} XP • +${achievement.coinReward} coins</small>`;
+      achievementsContainer.append(card);
+    }
+
+    const stats = profile.statistics;
+    const favouriteWorld = (['jungle', 'cyber', 'desert', 'frozen'] as const).reduce((best, id) =>
+      stats.worldRuns[id] > stats.worldRuns[best] ? id : best, 'jungle');
+    const worldNames: Record<string, string> = {
+      jungle: 'Jungle Run',
+      cyber: 'Cyber City',
+      desert: 'Desert Escape',
+      frozen: 'Frozen Mountains',
+    };
+    requireElement('progress-statistics').innerHTML =
+      `<div class="stats-grid">` +
+      `<div><span>Total distance</span><strong>${Math.floor(stats.totalDistance)} m</strong></div>` +
+      `<div><span>Total running time</span><strong>${stats.totalSurvivalTime.toFixed(1)} s</strong></div>` +
+      `<div><span>Total runs</span><strong>${stats.totalRuns}</strong></div>` +
+      `<div><span>Obstacles avoided</span><strong>${stats.totalObstaclesAvoided}</strong></div>` +
+      `<div><span>Jumps</span><strong>${stats.totalJumps}</strong></div>` +
+      `<div><span>Slides</span><strong>${stats.totalSlides}</strong></div>` +
+      `<div><span>Missions</span><strong>${stats.totalMissionsCompleted}</strong></div>` +
+      `<div><span>Best distance</span><strong>${Math.floor(stats.bestDistance)} m</strong></div>` +
+      `<div><span>Best survival</span><strong>${stats.bestSurvivalTime.toFixed(1)} s</strong></div>` +
+      `<div><span>Favourite world</span><strong>${worldNames[favouriteWorld]}</strong></div>` +
+      `</div>`;
+  };
+
   const handleWorldSelection = (card: HTMLButtonElement): void => {
     const id = card.dataset['worldId'];
     if (!WORLD_REGISTRY.some((world) => world.id === id)) {
@@ -264,6 +367,165 @@ async function bootstrap(): Promise<void> {
     selectCard(worldCards, card);
     updateChallengeOptions();
   };
+
+  const openProgress = (): void => {
+    renderProgressionDashboard();
+    requireElement('progression-dashboard').hidden = false;
+  };
+  const closeProgress = (): void => {
+    requireElement('progression-dashboard').hidden = true;
+  };
+  let customizationTab = 'characters';
+
+  const updatePreview = (): void => {
+    if (!characterPreview) return;
+    const skin = customizationManager.getEquippedSkin();
+    const equippedIds = new Set(customizationManager.getEquippedAccessoryIds());
+    characterPreview.setSkin(skin);
+    characterPreview.setAccessories(ACCESSORY_REGISTRY.filter((item) => equippedIds.has(item.id)));
+    requireElement('preview-character-name').textContent = skin.name;
+    requireElement('preview-character-rarity').textContent = skin.rarity;
+    const rarityElement = requireElement('preview-character-rarity');
+    rarityElement.style.color = RARITY_COLORS[skin.rarity];
+  };
+
+  const renderCustomization = (): void => {
+    requireElement('customization-coins').textContent =
+      String(progressionManager.getProfile().coinBalance);
+    const profile = progressionManager.getProfile();
+    const search = (requireElement<HTMLInputElement>('cosmetic-search').value ?? '').trim().toLowerCase();
+    const category = requireElement<HTMLSelectElement>('cosmetic-category').value;
+    const rarity = requireElement<HTMLSelectElement>('cosmetic-rarity').value;
+    const sort = requireElement<HTMLSelectElement>('cosmetic-sort').value;
+    const items = cosmeticShop.getItems(customizationManager).filter((item) => {
+      if (customizationTab === 'characters' && item.kind !== 'skin') return false;
+      if (customizationTab === 'outfits' && item.kind !== 'skin') return false;
+      if (customizationTab === 'accessories' && item.kind !== 'accessory') return false;
+      if (customizationTab === 'owned') {
+        const owned = item.kind === 'skin'
+          ? profile.ownedSkinIds.includes(item.id)
+          : profile.ownedAccessoryIds.includes(item.id);
+        if (!owned) return false;
+      }
+      if (category !== 'All' && item.category !== category) return false;
+      if (rarity !== 'All' && item.rarity !== rarity) return false;
+      if (search && !`${item.name} ${item.description}`.toLowerCase().includes(search)) return false;
+      return true;
+    });
+    items.sort((a, b) => {
+      if (sort === 'price-low') return a.price - b.price;
+      if (sort === 'price-high') return b.price - a.price;
+      if (sort === 'name') return a.name.localeCompare(b.name);
+      return 0;
+    });
+
+    const grid = requireElement('cosmetic-grid');
+    grid.replaceChildren();
+    for (const item of items) {
+      const owned = item.kind === 'skin'
+        ? profile.ownedSkinIds.includes(item.id)
+        : profile.ownedAccessoryIds.includes(item.id);
+      const equipped = item.kind === 'skin'
+        ? profile.equippedSkinId === item.id
+        : profile.equippedAccessoryIds.includes(item.id);
+      const card = document.createElement('article');
+      card.className = `cosmetic-card${owned ? ' owned' : ''}${equipped ? ' equipped' : ''}`;
+      card.style.setProperty('--rarity-color', RARITY_COLORS[item.rarity as keyof typeof RARITY_COLORS]);
+      card.innerHTML =
+        `<div class="cosmetic-thumb"><span>${item.icon}</span></div>` +
+        `<div class="cosmetic-card-title"><strong>${item.name}</strong><span>${item.rarity}</span></div>` +
+        `<p>${item.description}</p>` +
+        `<div class="cosmetic-card-footer"><strong>${item.price === 0 ? 'Default' : `${item.price} coins`}</strong>` +
+        `<button type="button" class="preview-btn cosmetic-action"></button></div>`;
+      const action = card.querySelector<HTMLButtonElement>('.cosmetic-action');
+      if (action) {
+        action.textContent = equipped ? 'Equipped' : owned ? 'Equip' : 'Purchase';
+        action.disabled = equipped;
+        action.addEventListener('click', () => {
+          if (owned) {
+            if (item.kind === 'skin') customizationManager.equipSkin(item.id);
+            else if (equipped) customizationManager.accessories.unequip(item.id);
+            else customizationManager.accessories.equip(item.id);
+          } else {
+            const confirmed = window.confirm(`Purchase ${item.name} for ${item.price} coins?`);
+            if (!confirmed) return;
+            const result = cosmeticShop.purchases.purchase(item);
+            if (!result.ok) {
+              window.alert(result.reason ?? 'Purchase failed.');
+            }
+          }
+          renderCustomization();
+          updatePreview();
+          if (game) {
+            const equippedIds = new Set(customizationManager.getEquippedAccessoryIds());
+            game.getPlayer().applyCustomization(
+              customizationManager.getEquippedSkin(),
+              ACCESSORY_REGISTRY.filter((accessory) => equippedIds.has(accessory.id)),
+            );
+          }
+          requireElement('customization-coins').textContent =
+            String(progressionManager.getProfile().coinBalance);
+        });
+      }
+      grid.append(card);
+    }
+  };
+
+  const openCustomization = (): void => {
+    requireElement('customization-dashboard').hidden = false;
+    if (!characterPreview) {
+      characterPreview = new CharacterPreview(
+        requireElement<HTMLCanvasElement>('character-preview-canvas'),
+      );
+    }
+    window.setTimeout(() => {
+      characterPreview?.resize();
+      updatePreview();
+    }, 0);
+    renderCustomization();
+  };
+  const closeCustomization = (): void => {
+    requireElement('customization-dashboard').hidden = true;
+  };
+  requireElement<HTMLButtonElement>('btn-open-customization').addEventListener('click', openCustomization);
+  requireElement<HTMLButtonElement>('btn-close-customization').addEventListener('click', closeCustomization);
+  for (const tab of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-cosmetic-tab]'))) {
+    tab.addEventListener('click', () => {
+      customizationTab = tab.dataset['cosmeticTab'] ?? 'characters';
+      for (const item of document.querySelectorAll<HTMLButtonElement>('[data-cosmetic-tab]')) {
+        item.classList.toggle('is-selected', item === tab);
+      }
+      renderCustomization();
+    });
+  }
+  requireElement<HTMLInputElement>('cosmetic-search').addEventListener('input', renderCustomization);
+  requireElement<HTMLSelectElement>('cosmetic-category').addEventListener('change', renderCustomization);
+  requireElement<HTMLSelectElement>('cosmetic-rarity').addEventListener('change', renderCustomization);
+  requireElement<HTMLSelectElement>('cosmetic-sort').addEventListener('change', renderCustomization);
+  requireElement<HTMLButtonElement>('preview-rotate-left').addEventListener('click', () => characterPreview?.rotate(-0.65));
+  requireElement<HTMLButtonElement>('preview-rotate-right').addEventListener('click', () => characterPreview?.rotate(0.65));
+  requireElement<HTMLButtonElement>('preview-zoom-out').addEventListener('click', () => characterPreview?.zoom(0.35));
+  requireElement<HTMLButtonElement>('preview-zoom-in').addEventListener('click', () => characterPreview?.zoom(-0.35));
+  requireElement<HTMLButtonElement>('preview-animate').addEventListener('click', (event) => {
+    const button = event.currentTarget as HTMLButtonElement;
+    const running = button.dataset['running'] !== 'true';
+    button.dataset['running'] = String(running);
+    button.textContent = running ? 'Running' : 'Idle';
+    characterPreview?.setRunning(running);
+  });
+  requireElement<HTMLButtonElement>('btn-open-progress').addEventListener('click', openProgress);
+  requireElement<HTMLButtonElement>('btn-close-progress').addEventListener('click', closeProgress);
+  for (const tab of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-tab]'))) {
+    tab.addEventListener('click', () => {
+      for (const item of document.querySelectorAll<HTMLButtonElement>('[data-tab]')) {
+        item.classList.toggle('is-selected', item === tab);
+      }
+      requireElement('progress-daily').hidden = tab.dataset['tab'] !== 'daily';
+      requireElement('progress-achievements-section').hidden = tab.dataset['tab'] !== 'achievements';
+      requireElement('progress-statistics').hidden = tab.dataset['tab'] !== 'statistics';
+    });
+  }
+  progressionManager.onEvent(showNotification);
 
   const worldHandlers = worldCards.map((card) => {
     const handler = (): void => handleWorldSelection(card);
@@ -308,6 +570,8 @@ async function bootstrap(): Promise<void> {
     }
     unbindStatus();
     unbindAssetProgress();
+    characterPreview?.dispose();
+    characterPreview = null;
     game?.dispose();
     startButton.removeEventListener('click', handleStart);
     missionSelect.removeEventListener('change', handleMissionChange);
@@ -400,7 +664,7 @@ async function bootstrap(): Promise<void> {
         return;
       }
 
-      game = new Game(container, DEFAULT_GAME_CONFIG, worldConfig);
+      game = new Game(container, DEFAULT_GAME_CONFIG, worldConfig, progressionManager);
       game.setRunSelection(selection);
       unbindAssetProgress = game.onAssetProgress((progress) => {
         const percent = Math.round(progress.ratio * 100);

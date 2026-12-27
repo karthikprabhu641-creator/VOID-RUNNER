@@ -12,6 +12,8 @@ import { PlayerAction, PlayerInput } from './PlayerInput';
 import { PlayerModel } from './PlayerModel';
 import { type LaneChangeListener, type LaneIndex, PlayerMovement } from './PlayerMovement';
 import { PlayerStateMachine, type PlayerStateChangeListener } from './PlayerState';
+import type { CharacterSkinDefinition } from '../systems/customization/CharacterAppearance';
+import type { AccessoryDefinition } from '../systems/customization/accessories/AccessoryRegistry';
 
 const STATE_TO_ANIMATION: Readonly<Record<PlayerState, AnimationName>> = {
   [PlayerState.IDLE]: 'idle',
@@ -320,6 +322,16 @@ export class Player {
 
   public isUsingFallbackModel(): boolean {
     return this.model.isFallback();
+  }
+
+  public applyCustomization(
+    skin: CharacterSkinDefinition,
+    accessories: readonly AccessoryDefinition[],
+  ): void {
+    if (!this.initialized) {
+      return;
+    }
+    this.model.applyCustomization(skin, accessories);
   }
 
   public dispose(): void {

@@ -63,9 +63,111 @@
               <progress id="world-loading-progress" max="100" value="0"></progress>
             </div>
             <button type="button" id="btn-start-game" class="start-game-btn">Start Run</button>
+            <button type="button" id="btn-open-progress" class="preview-btn">Progress</button>
+            <button type="button" id="btn-open-customization" class="preview-btn">Customize</button>
           </div>
         </div>
       </section>
+      <section id="progression-dashboard" class="progression-dashboard" hidden aria-labelledby="progression-title">
+        <div class="progression-panel">
+          <header class="progression-header">
+            <div>
+              <p class="world-eyebrow">VOID RUNNER / PLAYER PROFILE</p>
+              <h1 id="progression-title">Progression</h1>
+            </div>
+            <button type="button" id="btn-close-progress" class="preview-btn" aria-label="Close progression dashboard">Close</button>
+          </header>
+          <div class="progression-summary">
+            <div class="level-card">
+              <span>Level</span><strong id="progress-level">1</strong>
+              <div class="xp-progress"><span id="progress-xp-bar"></span></div>
+              <small id="progress-xp-label">0 / 100 XP</small>
+            </div>
+            <div><span>Coins</span><strong id="progress-coins">0</strong></div>
+            <div><span>Total XP</span><strong id="progress-total-xp">0</strong></div>
+            <div><span>Missions</span><strong id="progress-missions">0</strong></div>
+            <div><span>Achievements</span><strong id="progress-achievements">0</strong></div>
+          </div>
+          <nav class="progression-tabs" aria-label="Progression sections">
+            <button type="button" class="progression-tab is-selected" data-tab="daily">Daily</button>
+            <button type="button" class="progression-tab" data-tab="achievements">Achievements</button>
+            <button type="button" class="progression-tab" data-tab="statistics">Statistics</button>
+          </nav>
+          <div id="progress-daily" class="progression-section"></div>
+          <div id="progress-achievements-section" class="progression-section" hidden></div>
+          <div id="progress-statistics" class="progression-section" hidden></div>
+        </div>
+      </section>
+      <section id="customization-dashboard" class="customization-dashboard" hidden aria-labelledby="customization-title">
+        <div class="customization-panel">
+          <header class="customization-header">
+            <div>
+              <p class="world-eyebrow">VOID RUNNER / COSMETICS</p>
+              <h1 id="customization-title">Character Customization</h1>
+            </div>
+            <div class="customization-header-actions">
+              <span class="shop-balance"><b>Coins</b> <strong id="customization-coins">0</strong></span>
+              <button type="button" id="btn-close-customization" class="preview-btn">Close</button>
+            </div>
+          </header>
+          <nav class="customization-tabs" aria-label="Customization sections">
+            <button type="button" class="customization-tab is-selected" data-cosmetic-tab="characters">Characters</button>
+            <button type="button" class="customization-tab" data-cosmetic-tab="outfits">Outfits</button>
+            <button type="button" class="customization-tab" data-cosmetic-tab="accessories">Accessories</button>
+            <button type="button" class="customization-tab" data-cosmetic-tab="owned">Owned</button>
+          </nav>
+          <div class="customization-layout">
+            <aside class="character-preview-panel">
+              <canvas id="character-preview-canvas" aria-label="3D character preview"></canvas>
+              <div class="preview-controls">
+                <button type="button" id="preview-rotate-left" class="preview-btn">Rotate Left</button>
+                <button type="button" id="preview-animate" class="preview-btn is-active">Idle</button>
+                <button type="button" id="preview-rotate-right" class="preview-btn">Rotate Right</button>
+                <button type="button" id="preview-zoom-out" class="preview-btn">-</button>
+                <button type="button" id="preview-zoom-in" class="preview-btn">+</button>
+              </div>
+              <div class="preview-character-info">
+                <strong id="preview-character-name">Original Runner</strong>
+                <span id="preview-character-rarity">Common</span>
+              </div>
+            </aside>
+            <main class="cosmetic-browser">
+              <div class="cosmetic-controls">
+                <input id="cosmetic-search" type="search" placeholder="Search cosmetics" aria-label="Search cosmetics" />
+                <select id="cosmetic-category" class="run-select" aria-label="Filter category">
+                  <option value="All">All categories</option>
+                  <option value="Default">Default</option>
+                  <option value="Adventure">Adventure</option>
+                  <option value="Futuristic">Futuristic</option>
+                  <option value="Special">Special</option>
+                  <option value="Headwear">Headwear</option>
+                  <option value="Glasses">Glasses</option>
+                  <option value="Back">Back accessories</option>
+                  <option value="Clothing">Clothing</option>
+                  <option value="Gloves">Gloves</option>
+                  <option value="Footwear">Footwear</option>
+                </select>
+                <select id="cosmetic-rarity" class="run-select" aria-label="Filter rarity">
+                  <option value="All">All rarities</option>
+                  <option value="Common">Common</option>
+                  <option value="Uncommon">Uncommon</option>
+                  <option value="Rare">Rare</option>
+                  <option value="Epic">Epic</option>
+                  <option value="Legendary">Legendary</option>
+                </select>
+                <select id="cosmetic-sort" class="run-select" aria-label="Sort cosmetics">
+                  <option value="default">Featured</option>
+                  <option value="price-low">Price: Low</option>
+                  <option value="price-high">Price: High</option>
+                  <option value="name">Name</option>
+                </select>
+              </div>
+              <div id="cosmetic-grid" class="cosmetic-grid"></div>
+            </main>
+          </div>
+        </div>
+      </section>
+      <div id="reward-notifications" class="reward-notifications" aria-live="polite"></div>
       <div id="run-countdown" class="run-countdown" hidden aria-live="assertive"></div>
       <div id="character-preview" class="character-preview" aria-label="Runner Controls Status" hidden>
         <span class="preview-label">World: <strong id="player-world-label">Jungle Run</strong></span>

@@ -22,6 +22,14 @@ import { RunSessionManager, type RunResult, type RunSessionSnapshot } from '../s
 import type { RunSelection } from '../systems/gameModes/RunSelection';
 import { RunPersistence } from '../systems/persistence/RunPersistence';
 import { PlayerAction } from '../player/PlayerInput';
+import { PlayerProfileManager } from '../systems/progression/PlayerProfileManager';
+import { RewardManager } from '../systems/progression/rewards/RewardManager';
+import { AchievementManager } from '../systems/progression/achievements/AchievementManager';
+import { DailyChallengeManager } from '../systems/progression/dailyChallenges/DailyChallengeManager';
+import { getMission } from '../systems/missions/MissionRegistry';
+import { CHALLENGE_REGISTRY } from '../systems/challenges/ChallengeConfig';
+import { CustomizationManager } from '../systems/customization/CustomizationManager';
+import { ACCESSORY_REGISTRY } from '../systems/customization/accessories/AccessoryRegistry';
 
 /**
  * Top-level game coordinator connecting rendering, scene management,
@@ -45,6 +53,11 @@ export class Game {
   private readonly worldManager: WorldManager;
   private readonly runSession = new RunSessionManager();
   private readonly runPersistence = new RunPersistence();
+  private readonly progressionManager: PlayerProfileManager;
+  private readonly rewardManager: RewardManager;
+  private readonly achievementManager: AchievementManager;
+  private readonly dailyChallengeManager: DailyChallengeManager;
+  private readonly customizationManager: CustomizationManager;
   private readonly configuredInitialSpeed: number;
   private readonly runUpdateListeners = new Set<(snapshot: RunSessionSnapshot) => void>();
   private readonly runEndListeners = new Set<(result: RunResult) => void>();
@@ -59,8 +72,14 @@ export class Game {
     container: HTMLElement,
     config: GameConfig = DEFAULT_GAME_CONFIG,
     initialWorld: WorldConfig = getWorldConfig('jungle'),
+    progressionManager: PlayerProfileManager = new PlayerProfileManager(),
   ) {
     this.container = container;
+    this.progressionManager = progressionManager;
+    this.rewardManager = new RewardManager(progressionManager);
+    this.achievementManager = new AchievementManager(progressionManager);
+    this.dailyChallengeManager = new DailyChallengeManager(progressionManager);
+    this.customizationManager = new CustomizationManager(progressionManager);
     this.configuredInitialSpeed = config.movement.forwardSpeed;
 
     const width = Math.max(container.clientWidth, 1);
@@ -153,6 +172,10 @@ export class Game {
       return;
     }
 
+    const equippedIds = new Set(this.customizationManager.getEquippedAccessoryIds());
+    const accessories = ACCESSORY_REGISTRY.filter((item) => equippedIds.has(item.id));
+    this.player.applyCustomization(this.customizationManager.getEquippedSkin(), accessories);
+
     const playerPos = this.player.getPosition();
     this.cameraManager.setTargetPosition(
       playerPos.x,
@@ -239,6 +262,23 @@ export class Game {
       result.outcome === 'completed',
       result.objective?.current,
     );
+    this.rewardManager.rewardRun(result);
+    if (result.outcome === 'completed') {
+      if (missionId) {
+        const mission = getMission(missionId);
+        this.rewardManager.rewardMission(mission);
+      }
+      const challengeId = this.runSession.getChallengeId();
+      if (challengeId) {
+        const challenge = CHALLENGE_REGISTRY.find((item) => item.id === challengeId);
+        if (challenge) {
+          this.rewardManager.rewardChallenge(challenge);
+        }
+      }
+    }
+    this.dailyChallengeManager.update(result);
+    this.achievementManager.check(result);
+    this.progressionManager.save();
     this.emitRunUpdate();
     for (const listener of this.runEndListeners) {
       listener(result);
@@ -328,6 +368,14 @@ export class Game {
 
   public getPersistentRunData() {
     return this.runPersistence.getData();
+  }
+
+  public getProgressionManager(): PlayerProfileManager {
+    return this.progressionManager;
+  }
+
+  public getCustomizationManager(): CustomizationManager {
+    return this.customizationManager;
   }
 
   public onRunUpdate(listener: (snapshot: RunSessionSnapshot) => void): () => void {

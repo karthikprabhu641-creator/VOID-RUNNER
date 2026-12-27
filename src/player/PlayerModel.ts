@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { clone as cloneSkinnedObject } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { AssetManager } from '../assets/AssetManager';
 import type { PlayerConfig } from './PlayerConfig';
+import type { CharacterSkinDefinition } from '../systems/customization/CharacterAppearance';
+import type { AccessoryDefinition } from '../systems/customization/accessories/AccessoryRegistry';
+import { CharacterCustomizer } from '../systems/customization/CharacterCustomizer';
 
 /**
  * Loads, clones, scales, grounds, and manages the 3D character mesh hierarchy.
@@ -17,6 +20,7 @@ export class PlayerModel {
   private animations: THREE.AnimationClip[] = [];
   private usingFallback = false;
   private readonly fallbackDisposables: Array<{ dispose: () => void }> = [];
+  private readonly characterCustomizer = new CharacterCustomizer();
 
   constructor(assetManager: AssetManager, config: PlayerConfig) {
     this.assetManager = assetManager;
@@ -162,7 +166,16 @@ export class PlayerModel {
     return this.usingFallback;
   }
 
+  public applyCustomization(
+    skin: CharacterSkinDefinition,
+    accessories: readonly AccessoryDefinition[],
+  ): void {
+    this.characterCustomizer.applySkin(this.root, skin);
+    this.characterCustomizer.applyAccessories(this.root, accessories);
+  }
+
   public dispose(): void {
+    this.characterCustomizer.dispose();
     this.clearCurrentModel();
     this.root.clear();
   }
