@@ -28,7 +28,7 @@ export class GraphicsManager {
     this.world.setVegetationDensity(profile.vegetationDensity);
     this.postProcessing.setPixelRatio(this.renderer.getWebGLRenderer().getPixelRatio());
     this.postProcessing.setEnabled(
-      this.config.postProcessingEnabled && quality === 'high',
+      this.config.postProcessingEnabled && (quality === 'high' || quality === 'ultra'),
     );
   }
 

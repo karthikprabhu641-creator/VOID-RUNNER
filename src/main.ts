@@ -24,6 +24,8 @@ import { RARITY_COLORS } from './systems/customization/CharacterConfig';
 import { ACCESSORY_REGISTRY } from './systems/customization/accessories/AccessoryRegistry';
 import { CosmeticShop } from './systems/customization/shop/CosmeticShop';
 import { AudioManager } from './systems/audio/AudioManager';
+import { SettingsManager } from './ui/settings/SettingsManager';
+import { ScreenManager } from './ui/core/ScreenManager';
 
 function showWebGLError(message: string): void {
   const errorOverlay = document.getElementById('webgl-error');
@@ -132,18 +134,58 @@ function bindRunnerStatusControls(game: Game, onMenu: () => void): () => void {
     game.setPaused(!game.isPaused());
     toggleButton.blur();
     syncUI();
+    if (game.isPaused()) {
+      const snapshot = game.getRunSnapshot();
+      requireElement('pause-distance').textContent = `${Math.floor(snapshot.stats.distance)} m`;
+      requireElement('pause-time').textContent = `${snapshot.stats.survivalTime.toFixed(1)} s`;
+      requireElement('pause-avoided').textContent = String(snapshot.stats.obstaclesAvoided);
+      requireElement('pause-menu').hidden = false;
+    } else {
+      requireElement('pause-menu').hidden = true;
+    }
   };
   const retryButton = requireElement<HTMLButtonElement>('btn-retry-run');
   const menuButton = requireElement<HTMLButtonElement>('btn-return-menu');
+  const resumeButton = requireElement<HTMLButtonElement>('btn-resume-run');
+  const restartPauseButton = requireElement<HTMLButtonElement>('btn-restart-run');
+  const pauseSettingsButton = requireElement<HTMLButtonElement>('btn-pause-settings');
+  const pauseMenuButton = requireElement<HTMLButtonElement>('btn-pause-menu');
   const handleRetry = (): void => {
     results.hidden = true;
     hud.hidden = false;
     game.restartRun();
     syncUI();
   };
+  const handleResume = (): void => {
+    requireElement('pause-menu').hidden = true;
+    game.setPaused(false);
+    syncUI();
+  };
+  const handleRestartPaused = (): void => {
+    requireElement('pause-menu').hidden = true;
+    game.restartRun();
+    syncUI();
+  };
+  const handlePauseMenu = (): void => {
+    requireElement('pause-menu').hidden = true;
+    onMenu();
+  };
+  const handlePauseSettings = (): void => {
+    requireElement('game-settings').hidden = false;
+  };
+  const handleEscape = (event: KeyboardEvent): void => {
+    if (event.code !== 'Escape') return;
+    event.preventDefault();
+    handleToggleClick();
+  };
   toggleButton.addEventListener('click', handleToggleClick);
   retryButton.addEventListener('click', handleRetry);
   menuButton.addEventListener('click', onMenu);
+  resumeButton.addEventListener('click', handleResume);
+  restartPauseButton.addEventListener('click', handleRestartPaused);
+  pauseSettingsButton.addEventListener('click', handlePauseSettings);
+  pauseMenuButton.addEventListener('click', handlePauseMenu);
+  window.addEventListener('keydown', handleEscape);
   const unsubscribeState = player.onStateChange(syncUI);
   const unsubscribeLane = player.onLaneChange(() => syncUI());
   const unsubscribeRunUpdate = game.onRunUpdate(syncRunHUD);
@@ -160,6 +202,11 @@ function bindRunnerStatusControls(game: Game, onMenu: () => void): () => void {
     toggleButton.removeEventListener('click', handleToggleClick);
     retryButton.removeEventListener('click', handleRetry);
     menuButton.removeEventListener('click', onMenu);
+    resumeButton.removeEventListener('click', handleResume);
+    restartPauseButton.removeEventListener('click', handleRestartPaused);
+    pauseSettingsButton.removeEventListener('click', handlePauseSettings);
+    pauseMenuButton.removeEventListener('click', handlePauseMenu);
+    window.removeEventListener('keydown', handleEscape);
   };
 }
 
@@ -188,6 +235,8 @@ async function bootstrap(): Promise<void> {
   const progressionManager = new PlayerProfileManager();
   const dailyChallengeManager = new DailyChallengeManager(progressionManager);
   const audioManager = new AudioManager();
+  const screenManager = new ScreenManager();
+  let settingsManager = new SettingsManager();
   const customizationManager = new CustomizationManager(progressionManager);
   const cosmeticShop = new CosmeticShop(progressionManager, customizationManager);
   let characterPreview: CharacterPreview | null = null;
@@ -202,6 +251,14 @@ async function bootstrap(): Promise<void> {
 
   const worldName = (id: WorldId): string =>
     WORLD_REGISTRY.find((world) => world.id === id)?.name ?? id;
+
+  const updateMainMenuProfile = (): void => {
+    const profile = progressionManager.getProfile();
+    requireElement('menu-level').textContent = String(profile.level);
+    requireElement('menu-coins').textContent = String(profile.coinBalance);
+    requireElement('menu-achievements').textContent =
+      `${profile.totalAchievementsUnlocked} / ${ACHIEVEMENT_REGISTRY.length}`;
+  };
 
   const selectCard = (cards: HTMLButtonElement[], selected: HTMLButtonElement): void => {
     for (const card of cards) {
@@ -271,6 +328,36 @@ async function bootstrap(): Promise<void> {
         : 'Start Run';
     startButton.disabled = selectedModeId === 'world_challenge' && challengeSelect.options.length === 0;
   };
+
+  requireElement<HTMLButtonElement>('menu-play').addEventListener('click', () => {
+    screenManager.show('world-select');
+  });
+  requireElement<HTMLButtonElement>('menu-worlds').addEventListener('click', () => {
+    screenManager.show('world-select');
+  });
+  requireElement<HTMLButtonElement>('menu-modes').addEventListener('click', () => {
+    screenManager.show('world-select');
+  });
+  requireElement<HTMLButtonElement>('menu-missions').addEventListener('click', () => {
+    selectedModeId = 'mission';
+    updateModeUI();
+    screenManager.show('world-select');
+  });
+  requireElement<HTMLButtonElement>('menu-character').addEventListener('click', openCustomization);
+  requireElement<HTMLButtonElement>('menu-progression').addEventListener('click', openProgress);
+  requireElement<HTMLButtonElement>('menu-achievements').addEventListener('click', () => {
+    openProgress();
+    const achievementsTab = document.querySelector<HTMLButtonElement>('[data-tab="achievements"]');
+    achievementsTab?.click();
+  });
+  requireElement<HTMLButtonElement>('menu-settings').addEventListener('click', openGameSettings);
+  requireElement<HTMLButtonElement>('menu-quit').addEventListener('click', () => {
+    if (window.history.length > 1) {
+      window.history.back();
+    } else {
+      window.alert('Browser tabs cannot be closed automatically. Please close this tab to quit.');
+    }
+  });
 
   const showNotification = (event: ProgressionEvent): void => {
     const container = requireElement('reward-notifications');
@@ -370,10 +457,10 @@ async function bootstrap(): Promise<void> {
     updateChallengeOptions();
   };
 
-  const openProgress = (): void => {
+  function openProgress(): void {
     renderProgressionDashboard();
     requireElement('progression-dashboard').hidden = false;
-  };
+  }
   const closeProgress = (): void => {
     requireElement('progression-dashboard').hidden = true;
   };
@@ -473,7 +560,7 @@ async function bootstrap(): Promise<void> {
     }
   };
 
-  const openCustomization = (): void => {
+  function openCustomization(): void {
     requireElement('customization-dashboard').hidden = false;
     if (!characterPreview) {
       characterPreview = new CharacterPreview(
@@ -485,7 +572,7 @@ async function bootstrap(): Promise<void> {
       updatePreview();
     }, 0);
     renderCustomization();
-  };
+  }
   const closeCustomization = (): void => {
     requireElement('customization-dashboard').hidden = true;
   };
@@ -535,6 +622,54 @@ async function bootstrap(): Promise<void> {
   const closeAudio = (): void => {
     requireElement('audio-settings').hidden = true;
   };
+  const syncGameSettingsUI = (): void => {
+    const settings = settingsManager.getSettings();
+    requireElement<HTMLSelectElement>('setting-quality').value = settings.graphicsQuality;
+    requireElement<HTMLInputElement>('setting-resolution').value = String(settings.resolutionScale);
+    requireElement<HTMLInputElement>('setting-post').checked = settings.postProcessing;
+    requireElement<HTMLInputElement>('setting-shake').checked = settings.screenShake;
+    requireElement<HTMLInputElement>('setting-reduced-motion').checked = settings.reducedMotion;
+    requireElement<HTMLInputElement>('setting-high-contrast').checked = settings.highContrast;
+    requireElement<HTMLInputElement>('setting-ui-scale').value = String(settings.uiScale);
+  };
+  function openGameSettings(): void {
+    syncGameSettingsUI();
+    requireElement('game-settings').hidden = false;
+  }
+  requireElement<HTMLButtonElement>('btn-close-settings').addEventListener('click', () => {
+    requireElement('game-settings').hidden = true;
+  });
+  requireElement<HTMLSelectElement>('setting-quality').addEventListener('change', (event) => {
+    settingsManager.update({
+      graphicsQuality: (event.currentTarget as HTMLSelectElement).value as 'low' | 'medium' | 'high' | 'ultra',
+    });
+  });
+  requireElement<HTMLInputElement>('setting-resolution').addEventListener('input', (event) => {
+    settingsManager.update({ resolutionScale: Number((event.currentTarget as HTMLInputElement).value) });
+  });
+  requireElement<HTMLInputElement>('setting-post').addEventListener('change', (event) => {
+    settingsManager.update({ postProcessing: (event.currentTarget as HTMLInputElement).checked });
+  });
+  requireElement<HTMLInputElement>('setting-shake').addEventListener('change', (event) => {
+    settingsManager.update({ screenShake: (event.currentTarget as HTMLInputElement).checked });
+  });
+  requireElement<HTMLInputElement>('setting-reduced-motion').addEventListener('change', (event) => {
+    settingsManager.update({ reducedMotion: (event.currentTarget as HTMLInputElement).checked });
+  });
+  requireElement<HTMLInputElement>('setting-high-contrast').addEventListener('change', (event) => {
+    settingsManager.update({ highContrast: (event.currentTarget as HTMLInputElement).checked });
+  });
+  requireElement<HTMLInputElement>('setting-ui-scale').addEventListener('input', (event) => {
+    settingsManager.update({ uiScale: Number((event.currentTarget as HTMLInputElement).value) });
+  });
+  requireElement<HTMLButtonElement>('btn-reset-settings').addEventListener('click', () => {
+    settingsManager.reset();
+    syncGameSettingsUI();
+  });
+  requireElement<HTMLButtonElement>('btn-reset-controls').addEventListener('click', () => {
+    settingsManager.reset();
+    syncGameSettingsUI();
+  });
   requireElement<HTMLButtonElement>('btn-open-audio').addEventListener('click', openAudio);
   requireElement<HTMLButtonElement>('btn-close-audio').addEventListener('click', closeAudio);
   const bindAudioRange = (id: string, key: 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'environmentVolume' | 'uiVolume'): void => {
@@ -610,6 +745,8 @@ async function bootstrap(): Promise<void> {
   updateMissionOptions();
   updateChallengeOptions();
   updateModeUI();
+  updateMainMenuProfile();
+  screenManager.show('main-menu');
   const savedWorldCard = worldCards.find((card) => card.dataset['worldId'] === selectedWorldId);
   if (savedWorldCard) {
     selectCard(worldCards, savedWorldCard);
@@ -661,7 +798,8 @@ async function bootstrap(): Promise<void> {
     requireElement('character-preview').hidden = true;
     requireElement('run-countdown').hidden = true;
     loading.hidden = true;
-    selector.hidden = false;
+    screenManager.show('main-menu');
+    updateMainMenuProfile();
     startButton.disabled = false;
     missionSelect.disabled = false;
     challengeSelect.disabled = false;
@@ -720,6 +858,7 @@ async function bootstrap(): Promise<void> {
       }
 
       game = new Game(container, DEFAULT_GAME_CONFIG, worldConfig, progressionManager, audioManager);
+      settingsManager.setGame(game);
       game.setRunSelection(selection);
       unbindAssetProgress = game.onAssetProgress((progress) => {
         const percent = Math.round(progress.ratio * 100);
@@ -765,7 +904,7 @@ async function bootstrap(): Promise<void> {
       unbindAssetProgress = (): void => {};
       game?.dispose();
       game = null;
-      selector.hidden = false;
+      screenManager.show('main-menu');
       loading.hidden = true;
       requireElement('run-countdown').hidden = true;
       requireElement('character-preview').hidden = true;

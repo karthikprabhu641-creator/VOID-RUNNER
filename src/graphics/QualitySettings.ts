@@ -1,4 +1,4 @@
-export type GraphicsQuality = 'low' | 'medium' | 'high';
+export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra';
 
 export interface QualityProfile {
   readonly maxPixelRatio: number;
@@ -28,6 +28,13 @@ export const QUALITY_PROFILES: Readonly<Record<GraphicsQuality, QualityProfile>>
     shadowMapSize: 2048,
     shadowsEnabled: true,
     particleCount: 80,
+    vegetationDensity: 1,
+  },
+  ultra: {
+    maxPixelRatio: 2.25,
+    shadowMapSize: 2560,
+    shadowsEnabled: true,
+    particleCount: 100,
     vegetationDensity: 1,
   },
 };

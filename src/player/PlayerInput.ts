@@ -37,6 +37,9 @@ export class PlayerInput {
   private readonly actionQueue: PlayerAction[] = [];
   private enabled = true;
   private disposed = false;
+  private keyBindings = new Map<string, PlayerAction>(
+    Object.entries(KEY_TO_ACTION).map(([key, action]) => [key, action]),
+  );
 
   constructor() {
     window.addEventListener('keydown', this.handleKeyDown);
@@ -79,6 +82,19 @@ export class PlayerInput {
     this.actionQueue.length = 0;
   }
 
+  public setKeyBindings(bindings: Readonly<Record<PlayerAction, readonly string[]>>): void {
+    this.keyBindings.clear();
+    for (const action of Object.keys(bindings) as PlayerAction[]) {
+      for (const code of bindings[action]) {
+        this.keyBindings.set(code, action);
+      }
+    }
+  }
+
+  public getKeyBindings(): ReadonlyMap<string, PlayerAction> {
+    return this.keyBindings;
+  }
+
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
     if (this.disposed) {
       return;
@@ -89,7 +105,7 @@ export class PlayerInput {
       return;
     }
 
-    const action = KEY_TO_ACTION[event.code];
+    const action = this.keyBindings.get(event.code);
     if (!action) {
       return;
     }

@@ -10,7 +10,29 @@
   <body>
     <div id="app">
       <div id="canvas-container" aria-label="VOID RUNNER 3D Viewport"></div>
-      <section id="world-select" class="world-select" aria-labelledby="world-select-title">
+      <section id="main-menu" class="main-menu" data-ui-screen aria-labelledby="main-menu-title">
+        <div class="main-menu-panel">
+          <p class="world-eyebrow">VOID RUNNER / COMMAND DECK</p>
+          <h1 id="main-menu-title">Ready to run</h1>
+          <div class="main-menu-profile">
+            <span>Level <strong id="menu-level">1</strong></span>
+            <span>Coins <strong id="menu-coins">0</strong></span>
+            <span>Achievements <strong id="menu-achievements">0</strong></span>
+          </div>
+          <nav class="main-menu-nav" aria-label="Main navigation">
+            <button type="button" id="menu-play" class="menu-primary">Play</button>
+            <button type="button" id="menu-worlds">Worlds</button>
+            <button type="button" id="menu-modes">Game Modes</button>
+            <button type="button" id="menu-missions">Missions</button>
+            <button type="button" id="menu-character">Character</button>
+            <button type="button" id="menu-progression">Progression</button>
+            <button type="button" id="menu-achievements">Achievements</button>
+            <button type="button" id="menu-settings">Settings</button>
+            <button type="button" id="menu-quit">Quit / Exit</button>
+          </nav>
+        </div>
+      </section>
+      <section id="world-select" class="world-select" data-ui-screen aria-labelledby="world-select-title" hidden>
         <div class="world-select-panel">
           <p class="world-eyebrow">VOID RUNNER / WORLD SELECT</p>
           <h1 id="world-select-title">Choose your run</h1>
@@ -188,6 +210,70 @@
               <label><input id="mute-music" type="checkbox" /> Music mute</label>
               <label><input id="mute-sfx" type="checkbox" /> SFX mute</label>
             </div>
+          </div>
+        </div>
+      </section>
+      <section id="pause-menu" class="pause-menu" hidden aria-labelledby="pause-title">
+        <div class="pause-panel">
+          <p class="world-eyebrow">VOID RUNNER / PAUSED</p>
+          <h1 id="pause-title">Run paused</h1>
+          <div class="pause-stats">
+            <span>Distance <strong id="pause-distance">0 m</strong></span>
+            <span>Time <strong id="pause-time">0.0 s</strong></span>
+            <span>Avoided <strong id="pause-avoided">0</strong></span>
+          </div>
+          <nav class="pause-actions" aria-label="Pause menu">
+            <button type="button" id="btn-resume-run" class="start-game-btn">Resume</button>
+            <button type="button" id="btn-restart-run" class="preview-btn">Restart</button>
+            <button type="button" id="btn-pause-settings" class="preview-btn">Settings</button>
+            <button type="button" id="btn-pause-menu" class="preview-btn">Main Menu</button>
+          </nav>
+        </div>
+      </section>
+      <section id="game-settings" class="game-settings" hidden aria-labelledby="game-settings-title">
+        <div class="game-settings-panel">
+          <header class="settings-header">
+            <div>
+              <p class="world-eyebrow">VOID RUNNER / SETTINGS</p>
+              <h1 id="game-settings-title">Game Settings</h1>
+            </div>
+            <button type="button" id="btn-close-settings" class="preview-btn">Close</button>
+          </header>
+          <div class="settings-grid">
+            <fieldset>
+              <legend>Graphics</legend>
+              <label>Quality
+                <select id="setting-quality" class="run-select">
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                  <option value="ultra">Ultra</option>
+                </select>
+              </label>
+              <label>Resolution scale
+                <input id="setting-resolution" type="range" min="0.75" max="1" step="0.05" />
+              </label>
+              <label><input id="setting-post" type="checkbox" /> Post-processing</label>
+              <label><input id="setting-shake" type="checkbox" /> Screen shake</label>
+            </fieldset>
+            <fieldset>
+              <legend>Controls</legend>
+              <p class="controls-summary">Move Left: A / Left Arrow</p>
+              <p class="controls-summary">Move Right: D / Right Arrow</p>
+              <p class="controls-summary">Jump: W / Up Arrow / Space</p>
+              <p class="controls-summary">Slide: S / Down Arrow</p>
+              <p class="controls-summary">Pause: Escape</p>
+              <button type="button" id="btn-reset-controls" class="preview-btn">Restore Default Controls</button>
+            </fieldset>
+            <fieldset>
+              <legend>Accessibility</legend>
+              <label><input id="setting-reduced-motion" type="checkbox" /> Reduced motion</label>
+              <label><input id="setting-high-contrast" type="checkbox" /> High contrast</label>
+              <label>UI scale
+                <input id="setting-ui-scale" type="range" min="0.85" max="1.15" step="0.05" />
+              </label>
+              <button type="button" id="btn-reset-settings" class="preview-btn">Reset All Settings</button>
+            </fieldset>
           </div>
         </div>
       </section>
