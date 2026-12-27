@@ -231,6 +231,13 @@ Development is divided into 12 sequential phases.
 - Jump and slide
 - Obstacles and collision
 
+### Phase 4 — Endless Track Generation
+
+- Reusable 48-meter track segments
+- Segments generated ahead of the player
+- Old rear segments recycled through a bounded pool
+- Stable segment and landmark geometry for continuous forward movement
+
 ### Milestone 2 — Visual Alpha
 
 - Realistic character

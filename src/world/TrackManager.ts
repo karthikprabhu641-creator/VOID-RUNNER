@@ -1,0 +1,74 @@
+import * as THREE from 'three';
+import { SegmentPool } from './SegmentPool';
+import { TrackGenerator } from './TrackGenerator';
+import type { TrackConfig } from './TrackConfig';
+import type { TrackSegment } from './TrackSegment';
+
+export class TrackManager {
+  private readonly pool: SegmentPool;
+  private readonly generator: TrackGenerator;
+  private readonly segments = new Map<number, TrackSegment>();
+  private readonly group = new THREE.Group();
+  private disposed = false;
+
+  constructor(private readonly config: TrackConfig) {
+    this.group.name = 'ProceduralTrack';
+    this.pool = new SegmentPool(config);
+    this.generator = new TrackGenerator(config);
+  }
+
+  private getCenterIndex(playerZ: number): number {
+    return Math.floor((this.config.roadStartZ - playerZ) / this.config.segmentLength);
+  }
+
+  public update(playerZ: number): void {
+    if (this.disposed) {
+      return;
+    }
+
+    const centerIndex = this.getCenterIndex(playerZ);
+    const firstIndex = centerIndex - this.config.segmentsBehind;
+    const lastIndex = centerIndex + this.config.segmentsAhead;
+    const needed = new Set<number>();
+
+    for (let index = firstIndex; index <= lastIndex; index++) {
+      needed.add(index);
+    }
+
+    for (const [index, segment] of this.segments) {
+      if (!needed.has(index)) {
+        this.segments.delete(index);
+        this.group.remove(segment.getObject3D());
+        this.pool.release(segment);
+      }
+    }
+
+    for (const index of needed) {
+      if (this.segments.has(index)) {
+        continue;
+      }
+      this.generator.generate(index);
+      const segment = this.pool.acquire(index);
+      this.segments.set(index, segment);
+      this.group.add(segment.getObject3D());
+    }
+  }
+
+  public getObject3D(): THREE.Group {
+    return this.group;
+  }
+
+  public getActiveSegmentCount(): number {
+    return this.segments.size;
+  }
+
+  public dispose(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.disposed = true;
+    this.segments.clear();
+    this.group.clear();
+    this.pool.dispose();
+  }
+}

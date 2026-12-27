@@ -1,6 +1,8 @@
 import { type CameraConfig, DEFAULT_CAMERA_CONFIG } from '../camera/CameraConfig';
 import { DEFAULT_PLAYER_CONFIG, type PlayerConfig } from '../player/PlayerConfig';
 import { DEFAULT_MOVEMENT_CONFIG, type MovementConfig } from './MovementConfig';
+import type { TrackConfig } from '../world/TrackConfig';
+export type { TrackConfig } from '../world/TrackConfig';
 
 export interface Vector3Config {
   readonly x: number;
@@ -21,19 +23,6 @@ export interface SceneConfig {
   readonly fogColor: number;
   readonly fogNear: number;
   readonly fogFar: number;
-}
-
-export interface TrackConfig {
-  readonly laneCount: number;
-  readonly laneWidth: number;
-  readonly roadWidth: number;
-  readonly roadLength: number;
-  /** Positive Z start behind camera so the track fills the entire frustum. */
-  readonly roadStartZ: number;
-  readonly curbWidth: number;
-  readonly curbHeight: number;
-  readonly groundWidth: number;
-  readonly groundLength: number;
 }
 
 export interface LightingConfig {
@@ -90,6 +79,10 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
     laneWidth: DEFAULT_MOVEMENT_CONFIG.laneWidth,
     roadWidth: 9.6,
     roadLength: 240,
+    segmentLength: 48,
+    segmentsBehind: 2,
+    segmentsAhead: 7,
+    environmentDensity: 0.7,
     roadStartZ: 20,
     curbWidth: 0.45,
     curbHeight: 0.24,

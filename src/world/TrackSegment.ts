@@ -1,0 +1,243 @@
+import * as THREE from 'three';
+import type { TrackConfig } from './TrackConfig';
+import { EnvironmentManager } from './EnvironmentManager';
+
+export class TrackSegment {
+  private readonly group = new THREE.Group();
+  private readonly disposables: Array<{ dispose: () => void }> = [];
+  private readonly startLine: THREE.Mesh;
+  private roadMesh!: THREE.Mesh;
+  private environment?: EnvironmentManager;
+  private segmentIndex = 0;
+
+  constructor(
+    private readonly config: TrackConfig,
+    segmentIndex: number,
+    private readonly segmentLength: number,
+  ) {
+    this.group.name = 'TrackSegment';
+    this.startLine = this.buildStartLine();
+    this.buildGround();
+    this.buildRoad();
+    this.buildLaneMarkers();
+    this.buildCurbs();
+    this.buildLandmarks();
+    this.environment = new EnvironmentManager(config);
+    this.environment.build(this.group, segmentIndex);
+    this.setIndex(segmentIndex);
+  }
+
+  private trackDisposable<T extends { dispose: () => void }>(resource: T): T {
+    this.disposables.push(resource);
+    return resource;
+  }
+
+  private getCenterZ(): number {
+    return this.config.roadStartZ - this.segmentLength / 2 - this.segmentIndex * this.segmentLength;
+  }
+
+  private buildGround(): void {
+    const geometry = this.trackDisposable(new THREE.PlaneGeometry(
+      this.config.groundWidth,
+      this.segmentLength,
+    ));
+    const material = this.trackDisposable(new THREE.MeshStandardMaterial({
+      color: 0x4b5c4a,
+      roughness: 0.95,
+      metalness: 0,
+    }));
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = 'SegmentGround';
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = -0.02;
+    mesh.receiveShadow = true;
+    this.group.add(mesh);
+  }
+
+  private buildRoad(): void {
+    const geometry = this.trackDisposable(new THREE.BoxGeometry(
+      this.config.roadWidth,
+      0.1,
+      this.segmentLength,
+    ));
+    const material = this.trackDisposable(new THREE.MeshStandardMaterial({
+      color: 0x262d38,
+      roughness: 0.85,
+      metalness: 0.08,
+    }));
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = 'SegmentRoad';
+    mesh.position.y = -0.05;
+    mesh.receiveShadow = true;
+    this.roadMesh = mesh;
+    this.group.add(mesh);
+  }
+
+  private buildLaneMarkers(): void {
+    const dashLength = 3;
+    const dashGap = 3;
+    const dashWidth = 0.14;
+    const stride = dashLength + dashGap;
+    const count = Math.floor(this.segmentLength / stride);
+    const geometry = this.trackDisposable(new THREE.PlaneGeometry(dashWidth, dashLength));
+    const material = this.trackDisposable(new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.55,
+      metalness: 0.05,
+    }));
+
+    const instances = new THREE.InstancedMesh(
+      geometry,
+      material,
+      count * 2,
+    );
+    instances.name = 'SegmentLaneDividers';
+    instances.receiveShadow = true;
+
+    const matrix = new THREE.Matrix4();
+    const quaternion = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(-Math.PI / 2, 0, 0),
+    );
+    const scale = new THREE.Vector3(1, 1, 1);
+    const position = new THREE.Vector3();
+    const offsets = [-this.config.laneWidth / 2, this.config.laneWidth / 2];
+    let instanceIndex = 0;
+    for (const x of offsets) {
+      for (let i = 0; i < count; i++) {
+        position.set(
+          x,
+          0.01,
+          this.segmentLength / 2 - dashLength / 2 - i * stride,
+        );
+        matrix.compose(position, quaternion, scale);
+        instances.setMatrixAt(instanceIndex++, matrix);
+      }
+    }
+    instances.instanceMatrix.needsUpdate = true;
+    this.group.add(instances);
+
+    const edgeGeometry = this.trackDisposable(
+      new THREE.PlaneGeometry(0.16, this.segmentLength),
+    );
+    const edgeMaterial = this.trackDisposable(new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      roughness: 0.45,
+      metalness: 0.1,
+    }));
+    const edgeOffset = this.config.roadWidth / 2;
+    for (const side of [-1, 1]) {
+      const edge = new THREE.Mesh(edgeGeometry, edgeMaterial);
+      edge.name = side < 0 ? 'LeftBoundary' : 'RightBoundary';
+      edge.rotation.x = -Math.PI / 2;
+      edge.position.set(side * edgeOffset, 0.012, 0);
+      edge.receiveShadow = true;
+      this.group.add(edge);
+    }
+  }
+
+  private buildCurbs(): void {
+    const geometry = this.trackDisposable(new THREE.BoxGeometry(
+      this.config.curbWidth,
+      this.config.curbHeight,
+      this.segmentLength,
+    ));
+    const material = this.trackDisposable(new THREE.MeshStandardMaterial({
+      color: 0x64748b,
+      roughness: 0.72,
+      metalness: 0.15,
+    }));
+    const offsetX = this.config.roadWidth / 2 + this.config.curbWidth / 2;
+    for (const side of [-1, 1]) {
+      const curb = new THREE.Mesh(geometry, material);
+      curb.name = side < 0 ? 'LeftCurb' : 'RightCurb';
+      curb.position.set(
+        side * offsetX,
+        this.config.curbHeight / 2 - 0.02,
+        0,
+      );
+      curb.castShadow = true;
+      curb.receiveShadow = true;
+      this.group.add(curb);
+    }
+  }
+
+  private buildStartLine(): THREE.Mesh {
+    const geometry = this.trackDisposable(new THREE.PlaneGeometry(
+      this.config.laneCount * this.config.laneWidth,
+      0.45,
+    ));
+    const material = this.trackDisposable(new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      roughness: 0.5,
+      metalness: 0.05,
+    }));
+    const line = new THREE.Mesh(geometry, material);
+    line.name = 'StartAnchorLine';
+    line.rotation.x = -Math.PI / 2;
+    line.position.set(0, 0.015, 0);
+    line.receiveShadow = true;
+    this.group.add(line);
+    return line;
+  }
+
+  private buildLandmarks(): void {
+    const count = Math.max(2, Math.floor(this.segmentLength / 18));
+    const pylonGeometry = this.trackDisposable(new THREE.BoxGeometry(0.45, 3.2, 0.45));
+    const pylonMaterial = this.trackDisposable(new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      roughness: 0.55,
+      metalness: 0.35,
+    }));
+    const pylons = new THREE.InstancedMesh(pylonGeometry, pylonMaterial, count * 2);
+    pylons.name = 'SegmentPylons';
+    pylons.castShadow = true;
+    pylons.receiveShadow = true;
+
+    const matrix = new THREE.Matrix4();
+    const position = new THREE.Vector3();
+    const scale = new THREE.Vector3(1, 1, 1);
+    const quaternion = new THREE.Quaternion();
+    const pylonX = this.config.roadWidth / 2 + this.config.curbWidth + 1.4;
+    let index = 0;
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < count; i++) {
+        const z = this.segmentLength / 2 - 8 - i * (this.segmentLength / count);
+        position.set(side * pylonX, 1.6, z);
+        matrix.compose(position, quaternion, scale);
+        pylons.setMatrixAt(index++, matrix);
+      }
+    }
+    pylons.instanceMatrix.needsUpdate = true;
+    this.group.add(pylons);
+  }
+
+  public setIndex(index: number): void {
+    this.segmentIndex = index;
+    this.group.position.z = this.getCenterZ();
+    this.group.name = `TrackSegment_${index}`;
+    this.startLine.visible = index === 0;
+    this.startLine.position.z = index === 0 ? -this.group.position.z : 0;
+
+    const variation = ((index % 4) + 4) % 4;
+    const roadColors = [0x262d38, 0x29313d, 0x232a35, 0x2d3540];
+    const roadMaterial = this.roadMesh.material as THREE.MeshStandardMaterial;
+    roadMaterial.color.setHex(roadColors[variation]);
+    this.environment?.setSegmentIndex(index);
+  }
+
+  public getIndex(): number {
+    return this.segmentIndex;
+  }
+
+  public getObject3D(): THREE.Group {
+    return this.group;
+  }
+
+  public dispose(): void {
+    for (const resource of this.disposables) {
+      resource.dispose();
+    }
+    this.disposables.length = 0;
+    this.group.clear();
+  }
+}
