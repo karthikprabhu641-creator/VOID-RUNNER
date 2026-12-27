@@ -32,10 +32,21 @@ export class CameraManager {
   }
 
   /**
-   * Updates the future player anchor position without allocating vectors.
+   * Updates the player anchor position without allocating vectors.
    */
   public setTargetPosition(x: number, y: number, z: number): void {
     this.targetAnchor.set(x, y, z);
+  }
+
+  /**
+   * Updates the camera follow and look-at offsets relative to the target anchor.
+   */
+  public setOffsets(
+    followOffset: { x: number; y: number; z: number },
+    lookAtOffset: { x: number; y: number; z: number },
+  ): void {
+    this.followOffset.set(followOffset.x, followOffset.y, followOffset.z);
+    this.lookAtOffset.set(lookAtOffset.x, lookAtOffset.y, lookAtOffset.z);
   }
 
   /**

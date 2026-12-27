@@ -10,6 +10,13 @@
   <body>
     <div id="app">
       <div id="canvas-container" aria-label="VOID RUNNER 3D Viewport"></div>
+      <div id="character-preview" class="character-preview" aria-label="Character Animation Preview">
+        <span class="preview-label">State: <strong id="player-state-label">IDLE</strong></span>
+        <div class="preview-actions">
+          <button type="button" id="btn-state-idle" class="preview-btn is-active">Idle</button>
+          <button type="button" id="btn-state-run" class="preview-btn">Run</button>
+        </div>
+      </div>
       <div id="webgl-error" class="error-overlay" role="alert" hidden>
         <div class="error-card">
           <h1>WebGL Unavailable</h1>

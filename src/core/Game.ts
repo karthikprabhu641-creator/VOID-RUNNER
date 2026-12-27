@@ -1,7 +1,8 @@
 import type * as THREE from 'three';
-import { AssetManager } from '../assets/AssetManager';
+import { AssetManager, type ProgressListener } from '../assets/AssetManager';
 import { CameraManager } from '../camera/CameraManager';
 import { DEFAULT_GAME_CONFIG, type GameConfig } from '../config/GameConfig';
+import { Player } from '../player/Player';
 import { Lighting } from '../world/Lighting';
 import { World } from '../world/World';
 import { GameLoop } from './GameLoop';
@@ -10,7 +11,7 @@ import { SceneManager } from './SceneManager';
 
 /**
  * Top-level game coordinator connecting rendering, scene management,
- * lighting, world geometry, camera rig, asset loading, and the central loop.
+ * lighting, world geometry, player character, camera rig, asset loading, and the central loop.
  */
 export class Game {
   private readonly container: HTMLElement;
@@ -20,7 +21,9 @@ export class Game {
   private readonly lighting: Lighting;
   private readonly world: World;
   private readonly assetManager: AssetManager;
+  private readonly player: Player;
   private readonly gameLoop: GameLoop;
+  private initialized = false;
   private disposed = false;
 
   constructor(container: HTMLElement, config: GameConfig = DEFAULT_GAME_CONFIG) {
@@ -36,9 +39,16 @@ export class Game {
     this.lighting = new Lighting(config.lighting, this.renderer.getShadowMapSize());
     this.world = new World(config.track);
     this.assetManager = new AssetManager();
+    this.player = new Player(this.assetManager, config.player);
+
+    this.cameraManager.setOffsets(
+      config.player.cameraFollowOffset,
+      config.player.cameraLookAtOffset,
+    );
 
     this.sceneManager.add(this.lighting.getObject3D());
     this.sceneManager.add(this.world.getObject3D());
+    this.sceneManager.add(this.player.getObject3D());
 
     // Initialize procedural PBR environment reflections using the underlying WebGLRenderer.
     // SceneManager keeps ownership of the generated PMREM target and disposes it cleanly.
@@ -58,8 +68,28 @@ export class Game {
     return this.renderer.getWebGLRenderer();
   }
 
+  public async initialize(): Promise<void> {
+    if (this.disposed || this.initialized) {
+      return;
+    }
+
+    await this.player.initialize();
+    if (this.disposed) {
+      return;
+    }
+
+    const playerPos = this.player.getPosition();
+    this.cameraManager.setTargetPosition(playerPos.x, playerPos.y, playerPos.z);
+    this.cameraManager.snapToTarget();
+    this.initialized = true;
+  }
+
   private readonly handleUpdate = (deltaTime: number, _elapsedTime: number): void => {
     this.world.update(deltaTime);
+    this.player.update(deltaTime);
+
+    const playerPos = this.player.getPosition();
+    this.cameraManager.setTargetPosition(playerPos.x, playerPos.y, playerPos.z);
     this.cameraManager.update(deltaTime);
   };
 
@@ -74,6 +104,10 @@ export class Game {
     this.renderer.resize(width, height);
     this.cameraManager.resize(width, height);
   };
+
+  public onAssetProgress(listener: ProgressListener): () => void {
+    return this.assetManager.onProgress(listener);
+  }
 
   public start(): void {
     if (this.disposed) {
@@ -94,6 +128,10 @@ export class Game {
     return this.cameraManager;
   }
 
+  public getPlayer(): Player {
+    return this.player;
+  }
+
   public dispose(): void {
     if (this.disposed) {
       return;
@@ -102,6 +140,7 @@ export class Game {
 
     window.removeEventListener('resize', this.handleResize);
     this.gameLoop.dispose();
+    this.player.dispose();
     this.world.dispose();
     this.lighting.dispose();
     this.assetManager.dispose();

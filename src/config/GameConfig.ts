@@ -1,3 +1,5 @@
+import { DEFAULT_PLAYER_CONFIG, type PlayerConfig } from '../player/PlayerConfig';
+
 export interface Vector3Config {
   readonly x: number;
   readonly y: number;
@@ -75,6 +77,7 @@ export interface GameConfig {
   readonly track: TrackConfig;
   readonly lighting: LightingConfig;
   readonly loop: GameLoopConfig;
+  readonly player: PlayerConfig;
 }
 
 export const DEFAULT_GAME_CONFIG: GameConfig = {
@@ -96,8 +99,8 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
     fov: 55,
     near: 0.1,
     far: 320,
-    followOffset: { x: 0, y: 4.2, z: 8.5 },
-    lookAtOffset: { x: 0, y: 1.4, z: -14 },
+    followOffset: DEFAULT_PLAYER_CONFIG.cameraFollowOffset,
+    lookAtOffset: DEFAULT_PLAYER_CONFIG.cameraLookAtOffset,
     positionDamping: 8,
     lookAtDamping: 10,
   },
@@ -130,4 +133,5 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
   loop: {
     maxDeltaTime: 0.1,
   },
+  player: DEFAULT_PLAYER_CONFIG,
 };
