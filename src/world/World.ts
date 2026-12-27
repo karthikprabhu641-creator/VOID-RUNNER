@@ -2,12 +2,19 @@ import * as THREE from 'three';
 import type { TrackConfig } from '../config/GameConfig';
 
 /**
- * Builds the Phase 1 placeholder 3D test environment:
+ * Repeating stride in meters across dash markers (6m), pylons (18m), and outer blocks (24m).
+ * lcm(6, 18, 24) = 72 ensures seamless placeholder track continuity during forward movement.
+ */
+const TRACK_REPEAT_STRIDE = 72;
+
+/**
+ * Builds the placeholder 3D test environment:
  * ground plane, 3-lane running track with crisp lane markers and curbs,
  * and surrounding geometric landmarks for depth perception and shadow grounding.
  */
 export class World {
   private readonly group = new THREE.Group();
+  private readonly scrollingTrackGroup = new THREE.Group();
   private readonly config: TrackConfig;
   private readonly lanePositions: readonly number[];
   private readonly disposables: Array<{ dispose: () => void }> = [];
@@ -15,6 +22,9 @@ export class World {
   constructor(config: TrackConfig) {
     this.config = config;
     this.group.name = 'InitialWorld';
+    this.scrollingTrackGroup.name = 'ScrollingTrackPlaceholder';
+    this.group.add(this.scrollingTrackGroup);
+
     this.lanePositions = [-config.laneWidth, 0, config.laneWidth];
 
     this.buildGround();
@@ -52,7 +62,7 @@ export class World {
     ground.position.set(0, -0.02, this.getRoadCenterZ());
     ground.receiveShadow = true;
 
-    this.group.add(ground);
+    this.scrollingTrackGroup.add(ground);
   }
 
   private buildRoad(): void {
@@ -73,12 +83,12 @@ export class World {
     road.position.set(0, -roadThickness / 2, this.getRoadCenterZ());
     road.receiveShadow = true;
 
-    this.group.add(road);
+    this.scrollingTrackGroup.add(road);
   }
 
   private buildLaneMarkers(): void {
-    const dashLength = 3.2;
-    const dashGap = 3.8;
+    const dashLength = 3.0;
+    const dashGap = 3.0;
     const dashWidth = 0.14;
     const stride = dashLength + dashGap;
     const dashCountPerDivider = Math.floor(this.config.roadLength / stride);
@@ -115,7 +125,7 @@ export class World {
     }
 
     dashInstances.instanceMatrix.needsUpdate = true;
-    this.group.add(dashInstances);
+    this.scrollingTrackGroup.add(dashInstances);
 
     // Continuous outer lane boundary lines for crisp 3-lane definition
     const edgeLineWidth = 0.16;
@@ -136,7 +146,7 @@ export class World {
       edgeLine.rotation.x = -Math.PI / 2;
       edgeLine.position.set(side * edgeOffsetX, 0.012, this.getRoadCenterZ());
       edgeLine.receiveShadow = true;
-      this.group.add(edgeLine);
+      this.scrollingTrackGroup.add(edgeLine);
     }
   }
 
@@ -167,7 +177,7 @@ export class World {
       );
       curb.castShadow = true;
       curb.receiveShadow = true;
-      this.group.add(curb);
+      this.scrollingTrackGroup.add(curb);
     }
   }
 
@@ -189,6 +199,7 @@ export class World {
     startLine.position.set(0, 0.015, 0);
     startLine.receiveShadow = true;
 
+    // Keep the origin start line fixed at world z = 0.
     this.group.add(startLine);
   }
 
@@ -252,10 +263,10 @@ export class World {
 
     pylons.instanceMatrix.needsUpdate = true;
     pylonCaps.instanceMatrix.needsUpdate = true;
-    this.group.add(pylons);
-    this.group.add(pylonCaps);
+    this.scrollingTrackGroup.add(pylons);
+    this.scrollingTrackGroup.add(pylonCaps);
 
-    // Outer environmental blocks for horizon depth and shadow contrast
+    // Outer environmental blocks periodic every 3 * 24m = 72m for seamless scrolling
     const blockSpacing = 24;
     const blockCountPerSide = Math.floor((this.config.roadLength - 16) / blockSpacing);
 
@@ -276,11 +287,12 @@ export class World {
     let blockIndex = 0;
     for (const side of [-1, 1]) {
       for (let i = 0; i < blockCountPerSide; i++) {
+        const pattern = i % 3;
         const z = this.config.roadStartZ - 12 - i * blockSpacing;
-        const height = 5 + ((i * 7 + (side > 0 ? 3 : 0)) % 9);
-        const width = 3 + ((i * 3) % 4);
-        const depth = 3 + ((i * 5) % 4);
-        const offsetX = side * (13.5 + ((i * 4 + (side > 0 ? 2 : 0)) % 8));
+        const height = 5 + ((pattern * 7 + (side > 0 ? 3 : 0)) % 9);
+        const width = 3 + ((pattern * 3) % 4);
+        const depth = 3 + ((pattern * 5) % 4);
+        const offsetX = side * (13.5 + ((pattern * 4 + (side > 0 ? 2 : 0)) % 8));
 
         position.set(offsetX, height / 2 - 0.02, z);
         scale.set(width, height, depth);
@@ -290,7 +302,15 @@ export class World {
     }
 
     blocks.instanceMatrix.needsUpdate = true;
-    this.group.add(blocks);
+    this.scrollingTrackGroup.add(blocks);
+  }
+
+  /**
+   * Keeps the placeholder track centered around the player along -Z in exact stride multiples.
+   */
+  public followPlayerZ(playerZ: number): void {
+    const stepZ = -Math.floor(-playerZ / TRACK_REPEAT_STRIDE) * TRACK_REPEAT_STRIDE;
+    this.scrollingTrackGroup.position.z = stepZ;
   }
 
   public update(_deltaTime: number): void {
@@ -310,6 +330,7 @@ export class World {
       resource.dispose();
     }
     this.disposables.length = 0;
+    this.scrollingTrackGroup.clear();
     this.group.clear();
   }
 }

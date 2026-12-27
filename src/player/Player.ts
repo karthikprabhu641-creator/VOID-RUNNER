@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { AssetManager } from '../assets/AssetManager';
+import { DEFAULT_MOVEMENT_CONFIG, type MovementConfig } from '../config/MovementConfig';
 import { PlayerAnimator } from './PlayerAnimator';
 import {
   type AnimationName,
@@ -7,7 +8,9 @@ import {
   type PlayerConfig,
   PlayerState,
 } from './PlayerConfig';
+import { PlayerAction, PlayerInput } from './PlayerInput';
 import { PlayerModel } from './PlayerModel';
+import { type LaneChangeListener, type LaneIndex, PlayerMovement } from './PlayerMovement';
 import { PlayerStateMachine, type PlayerStateChangeListener } from './PlayerState';
 
 const STATE_TO_ANIMATION: Readonly<Record<PlayerState, AnimationName>> = {
@@ -21,7 +24,7 @@ const STATE_TO_ANIMATION: Readonly<Record<PlayerState, AnimationName>> = {
 
 /**
  * Main player controller coordinating character model loading, skeletal animation,
- * position/rotation transform, and state transitions.
+ * three-lane movement physics, input handling, and state transitions.
  */
 export class Player {
   private readonly root = new THREE.Group();
@@ -29,11 +32,23 @@ export class Player {
   private readonly stateMachine: PlayerStateMachine;
   private readonly model: PlayerModel;
   private readonly animator: PlayerAnimator;
+  private readonly movement: PlayerMovement;
+  private readonly input: PlayerInput;
 
   private initialized = false;
   private disposed = false;
 
-  constructor(assetManager: AssetManager, config: PlayerConfig = DEFAULT_PLAYER_CONFIG) {
+  // Frame-local action aggregation flags to handle simultaneous inputs cleanly.
+  private pendingLeft = 0;
+  private pendingRight = 0;
+  private pendingJump = false;
+  private pendingSlide = false;
+
+  constructor(
+    assetManager: AssetManager,
+    config: PlayerConfig = DEFAULT_PLAYER_CONFIG,
+    movementConfig: MovementConfig = DEFAULT_MOVEMENT_CONFIG,
+  ) {
     this.config = config;
     this.root.name = 'PlayerRoot';
     this.root.position.set(
@@ -45,6 +60,8 @@ export class Player {
     this.stateMachine = new PlayerStateMachine(config.defaultState);
     this.model = new PlayerModel(assetManager, config);
     this.animator = new PlayerAnimator(config);
+    this.movement = new PlayerMovement(movementConfig, config.startPosition);
+    this.input = new PlayerInput();
 
     this.root.add(this.model.getRoot());
   }
@@ -70,6 +87,21 @@ export class Player {
     this.initialized = true;
   }
 
+  public setRunningActive(active: boolean): void {
+    this.movement.setActive(active);
+    this.input.setEnabled(active);
+
+    if (!active) {
+      this.setState(PlayerState.IDLE);
+    } else if (this.stateMachine.getState() === PlayerState.IDLE) {
+      this.setState(PlayerState.RUNNING);
+    }
+  }
+
+  public isRunningActive(): boolean {
+    return this.movement.isActive();
+  }
+
   public setState(nextState: PlayerState): boolean {
     const transitioned = this.stateMachine.transitionTo(nextState);
     if (!transitioned) {
@@ -79,9 +111,11 @@ export class Player {
     if (this.initialized) {
       const targetAnim = STATE_TO_ANIMATION[nextState];
       if (!this.animator.play(targetAnim)) {
-        // Safe fallback to idle if a future state's clip is not yet present.
-        if (targetAnim !== 'idle') {
-          this.animator.play('idle');
+        // Keep active locomotion animation if optional clip (jump/slide/fall) is absent.
+        const fallbackAnim: AnimationName =
+          nextState === PlayerState.IDLE || nextState === PlayerState.DEAD ? 'idle' : 'run';
+        if (this.animator.getCurrentAnimation() !== fallbackAnim) {
+          this.animator.play(fallbackAnim);
         }
       }
     }
@@ -97,29 +131,126 @@ export class Player {
     return this.stateMachine.onChange(listener);
   }
 
+  public onLaneChange(listener: LaneChangeListener): () => void {
+    return this.movement.onLaneChange(listener);
+  }
+
+  private readonly collectAction = (action: PlayerAction): void => {
+    switch (action) {
+      case PlayerAction.MOVE_LEFT:
+        this.pendingLeft++;
+        break;
+      case PlayerAction.MOVE_RIGHT:
+        this.pendingRight++;
+        break;
+      case PlayerAction.JUMP:
+        this.pendingJump = true;
+        break;
+      case PlayerAction.SLIDE:
+        this.pendingSlide = true;
+        break;
+    }
+  };
+
+  private processInputs(): void {
+    this.pendingLeft = 0;
+    this.pendingRight = 0;
+    this.pendingJump = false;
+    this.pendingSlide = false;
+
+    this.input.drainActions(this.collectAction);
+
+    // Opposite horizontal inputs in the same frame cancel cleanly; otherwise move 1 lane.
+    const netHorizontal = this.pendingRight - this.pendingLeft;
+    if (netHorizontal < 0) {
+      this.movement.moveLeft();
+    } else if (netHorizontal > 0) {
+      this.movement.moveRight();
+    }
+
+    // Resolve vertical/posture actions cleanly without jump+slide conflict.
+    if (this.pendingJump) {
+      this.movement.jump();
+    } else if (this.pendingSlide) {
+      this.movement.slide();
+    }
+  }
+
   public update(deltaTime: number): void {
     if (!this.initialized || this.disposed) {
       return;
+    }
+
+    this.processInputs();
+
+    const step = this.movement.update(deltaTime);
+    this.root.position.copy(this.movement.getPosition());
+
+    // Sync state machine and animation system.
+    if (step.justLanded && this.animator.hasAnimation('land')) {
+      this.animator.play('land', 0.08);
+    }
+
+    if (step.desiredState !== this.stateMachine.getState()) {
+      this.setState(step.desiredState);
+    }
+
+    // Visual posture fallback when optional jump/slide clips are absent.
+    const modelRoot = this.model.getRoot();
+    modelRoot.rotation.z = step.visualLeanZ;
+
+    if (!this.animator.hasAnimation('slide')) {
+      modelRoot.scale.y = 1 - 0.38 * step.visualSlideBlend;
+      modelRoot.rotation.x = 0.52 * step.visualSlideBlend + step.visualAirPitchX;
+    } else {
+      modelRoot.scale.y = 1;
+      modelRoot.rotation.x = step.visualAirPitchX;
+    }
+
+    if (step.isAirborne && !this.animator.hasAnimation('jump') && !this.animator.hasAnimation('fall')) {
+      this.animator.setActiveTimeScaleMultiplier(0.35);
+    } else {
+      this.animator.setActiveTimeScaleMultiplier(1);
     }
 
     this.stateMachine.update(deltaTime);
     this.animator.update(deltaTime);
   }
 
-  public setPosition(x: number, y: number, z: number): void {
-    this.root.position.set(x, y, z);
-  }
-
   public getPosition(): THREE.Vector3 {
     return this.root.position;
   }
 
-  public setRotationY(radians: number): void {
-    this.root.rotation.y = radians;
-  }
-
   public getRotation(): THREE.Euler {
     return this.root.rotation;
+  }
+
+  public getLaneIndex(): LaneIndex {
+    return this.movement.getLaneIndex();
+  }
+
+  public getForwardSpeed(): number {
+    return this.movement.getForwardSpeed();
+  }
+
+  public setForwardSpeed(speed: number): void {
+    this.movement.setForwardSpeed(speed);
+  }
+
+  public getColliderHeight(): number {
+    return this.movement.getColliderHeight();
+  }
+
+  public isGrounded(): boolean {
+    return this.movement.isGrounded();
+  }
+
+  public isSliding(): boolean {
+    return this.movement.isSliding();
+  }
+
+  public getInput(): PlayerInput {
+    return this.input;
   }
 
   public getObject3D(): THREE.Group {
@@ -144,6 +275,8 @@ export class Player {
     }
     this.disposed = true;
 
+    this.input.dispose();
+    this.movement.dispose();
     this.animator.dispose();
     this.model.dispose();
     this.stateMachine.dispose();

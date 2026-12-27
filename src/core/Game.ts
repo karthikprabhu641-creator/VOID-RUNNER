@@ -24,6 +24,7 @@ export class Game {
   private readonly player: Player;
   private readonly gameLoop: GameLoop;
   private initialized = false;
+  private paused = false;
   private disposed = false;
 
   constructor(container: HTMLElement, config: GameConfig = DEFAULT_GAME_CONFIG) {
@@ -35,16 +36,12 @@ export class Game {
     this.renderer = new Renderer(container, config.renderer);
     this.sceneManager = new SceneManager(config.scene);
     this.cameraManager = new CameraManager(config.camera, width, height);
+    this.cameraManager.setGroundY(config.movement.groundY);
 
     this.lighting = new Lighting(config.lighting, this.renderer.getShadowMapSize());
     this.world = new World(config.track);
     this.assetManager = new AssetManager();
-    this.player = new Player(this.assetManager, config.player);
-
-    this.cameraManager.setOffsets(
-      config.player.cameraFollowOffset,
-      config.player.cameraLookAtOffset,
-    );
+    this.player = new Player(this.assetManager, config.player, config.movement);
 
     this.sceneManager.add(this.lighting.getObject3D());
     this.sceneManager.add(this.world.getObject3D());
@@ -79,7 +76,12 @@ export class Game {
     }
 
     const playerPos = this.player.getPosition();
-    this.cameraManager.setTargetPosition(playerPos.x, playerPos.y, playerPos.z);
+    this.cameraManager.setTargetPosition(
+      playerPos.x,
+      playerPos.y,
+      playerPos.z,
+      this.player.getState(),
+    );
     this.cameraManager.snapToTarget();
     this.initialized = true;
   }
@@ -89,7 +91,15 @@ export class Game {
     this.player.update(deltaTime);
 
     const playerPos = this.player.getPosition();
-    this.cameraManager.setTargetPosition(playerPos.x, playerPos.y, playerPos.z);
+    this.world.followPlayerZ(playerPos.z);
+    this.lighting.followPlayerZ(playerPos.z);
+
+    this.cameraManager.setTargetPosition(
+      playerPos.x,
+      playerPos.y,
+      playerPos.z,
+      this.player.getState(),
+    );
     this.cameraManager.update(deltaTime);
   };
 
@@ -113,11 +123,28 @@ export class Game {
     if (this.disposed) {
       throw new Error('Cannot start a disposed Game instance.');
     }
+    this.paused = false;
+    if (this.initialized) {
+      this.player.setRunningActive(true);
+    }
     this.gameLoop.start();
   }
 
   public stop(): void {
+    this.player.setRunningActive(false);
     this.gameLoop.stop();
+  }
+
+  public setPaused(paused: boolean): void {
+    if (this.disposed || this.paused === paused) {
+      return;
+    }
+    this.paused = paused;
+    this.player.setRunningActive(!paused && this.gameLoop.isRunning());
+  }
+
+  public isPaused(): boolean {
+    return this.paused;
   }
 
   public getAssetManager(): AssetManager {

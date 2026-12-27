@@ -10,12 +10,13 @@
   <body>
     <div id="app">
       <div id="canvas-container" aria-label="VOID RUNNER 3D Viewport"></div>
-      <div id="character-preview" class="character-preview" aria-label="Character Animation Preview">
+      <div id="character-preview" class="character-preview" aria-label="Runner Controls Status">
         <span class="preview-label">State: <strong id="player-state-label">IDLE</strong></span>
+        <span class="preview-label">Lane: <strong id="player-lane-label">CENTER</strong></span>
         <div class="preview-actions">
-          <button type="button" id="btn-state-idle" class="preview-btn is-active">Idle</button>
-          <button type="button" id="btn-state-run" class="preview-btn">Run</button>
+          <button type="button" id="btn-toggle-run" class="preview-btn is-active">Pause</button>
         </div>
+        <span class="preview-hint">A/D or ←/→ Lane • W/↑/Space Jump • S/↓ Slide</span>
       </div>
       <div id="webgl-error" class="error-overlay" role="alert" hidden>
         <div class="error-card">

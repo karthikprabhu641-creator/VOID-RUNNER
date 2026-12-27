@@ -125,3 +125,10 @@ body {
   border-color: #38bdf8;
   color: #f8fafc;
 }
+
+.preview-hint {
+  color: #94a3b8;
+  font-size: 0.72rem;
+  border-left: 1px solid rgba(148, 163, 184, 0.25);
+  padding-left: 0.65rem;
+}

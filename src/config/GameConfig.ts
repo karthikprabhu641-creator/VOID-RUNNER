@@ -1,4 +1,6 @@
+import { type CameraConfig, DEFAULT_CAMERA_CONFIG } from '../camera/CameraConfig';
 import { DEFAULT_PLAYER_CONFIG, type PlayerConfig } from '../player/PlayerConfig';
+import { DEFAULT_MOVEMENT_CONFIG, type MovementConfig } from './MovementConfig';
 
 export interface Vector3Config {
   readonly x: number;
@@ -19,20 +21,6 @@ export interface SceneConfig {
   readonly fogColor: number;
   readonly fogNear: number;
   readonly fogFar: number;
-}
-
-export interface CameraConfig {
-  readonly fov: number;
-  readonly near: number;
-  readonly far: number;
-  /** Offset behind the future player anchor (origin facing -Z). */
-  readonly followOffset: Vector3Config;
-  /** Look-ahead target relative to the future player anchor. */
-  readonly lookAtOffset: Vector3Config;
-  /** Exponential damping factor for smooth position tracking. */
-  readonly positionDamping: number;
-  /** Exponential damping factor for smooth look-at tracking. */
-  readonly lookAtDamping: number;
 }
 
 export interface TrackConfig {
@@ -78,6 +66,7 @@ export interface GameConfig {
   readonly lighting: LightingConfig;
   readonly loop: GameLoopConfig;
   readonly player: PlayerConfig;
+  readonly movement: MovementConfig;
 }
 
 export const DEFAULT_GAME_CONFIG: GameConfig = {
@@ -95,18 +84,10 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
     fogNear: 55,
     fogFar: 210,
   },
-  camera: {
-    fov: 55,
-    near: 0.1,
-    far: 320,
-    followOffset: DEFAULT_PLAYER_CONFIG.cameraFollowOffset,
-    lookAtOffset: DEFAULT_PLAYER_CONFIG.cameraLookAtOffset,
-    positionDamping: 8,
-    lookAtDamping: 10,
-  },
+  camera: DEFAULT_CAMERA_CONFIG,
   track: {
     laneCount: 3,
-    laneWidth: 3.0,
+    laneWidth: DEFAULT_MOVEMENT_CONFIG.laneWidth,
     roadWidth: 9.6,
     roadLength: 240,
     roadStartZ: 20,
@@ -134,4 +115,5 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
     maxDeltaTime: 0.1,
   },
   player: DEFAULT_PLAYER_CONFIG,
+  movement: DEFAULT_MOVEMENT_CONFIG,
 };

@@ -11,8 +11,14 @@ export class Lighting {
   private readonly ambientLight: THREE.AmbientLight;
   private readonly sunLight: THREE.DirectionalLight;
 
+  private readonly baseSunZ: number;
+  private readonly baseTargetZ = -45;
+  private readonly shadowTexelSize: number;
+
   constructor(config: LightingConfig, shadowMapSize: number) {
     this.group.name = 'LightingRig';
+    this.baseSunZ = config.sunPosition.z;
+    this.shadowTexelSize = (config.shadowCameraSize * 2) / Math.max(shadowMapSize, 1);
 
     this.hemisphereLight = new THREE.HemisphereLight(
       config.hemisphereSkyColor,
@@ -30,7 +36,7 @@ export class Lighting {
       config.sunPosition.y,
       config.sunPosition.z,
     );
-    this.sunLight.target.position.set(0, 0, -45);
+    this.sunLight.target.position.set(0, 0, this.baseTargetZ);
     this.sunLight.castShadow = true;
 
     this.sunLight.shadow.mapSize.set(shadowMapSize, shadowMapSize);
@@ -47,6 +53,17 @@ export class Lighting {
 
     this.group.add(this.sunLight);
     this.group.add(this.sunLight.target);
+  }
+
+  /**
+   * Advances the directional shadow frustum along -Z in texel-snapped steps
+   * so shadows remain sharp without shimmering as the player runs forward.
+   */
+  public followPlayerZ(playerZ: number): void {
+    const snappedZ = Math.round(playerZ / this.shadowTexelSize) * this.shadowTexelSize;
+    this.sunLight.position.z = this.baseSunZ + snappedZ;
+    this.sunLight.target.position.z = this.baseTargetZ + snappedZ;
+    this.sunLight.target.updateMatrixWorld();
   }
 
   public getObject3D(): THREE.Group {

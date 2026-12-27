@@ -5,7 +5,7 @@ const ONE_SHOT_ANIMATIONS = new Set<AnimationName>(['jump', 'slide', 'land']);
 
 /**
  * Manages character skeletal animation playback, smooth crossfade blending,
- * clip-alias matching, and safe handling when specific clips are absent.
+ * clip-alias matching, and graceful fallback when optional clips are absent.
  */
 export class PlayerAnimator {
   private readonly config: PlayerConfig;
@@ -57,10 +57,13 @@ export class PlayerAnimator {
     }
 
     const animationNames = Object.keys(this.config.clipAliases) as AnimationName[];
+    const missingClips: AnimationName[] = [];
+
     for (const animName of animationNames) {
       const aliases = this.config.clipAliases[animName];
       const matchedClip = this.findMatchingClip(aliases, clipLookup);
       if (!matchedClip) {
+        missingClips.push(animName);
         continue;
       }
 
@@ -76,6 +79,12 @@ export class PlayerAnimator {
       }
 
       this.actions.set(animName, action);
+    }
+
+    if (missingClips.length > 0) {
+      console.info(
+        `[PlayerAnimator] Optional animation clips not present on model (using safe fallback): ${missingClips.join(', ')}`,
+      );
     }
   }
 
@@ -100,7 +109,6 @@ export class PlayerAnimator {
 
     const nextAction = this.actions.get(name);
     if (!nextAction) {
-      console.warn(`[PlayerAnimator] Animation clip "${name}" is not available on this model.`);
       return false;
     }
 
@@ -124,6 +132,17 @@ export class PlayerAnimator {
     this.currentAnimation = name;
     this.currentAction = nextAction;
     return true;
+  }
+
+  /**
+   * Adjusts playback speed of the active action (e.g. slowing run stride while airborne).
+   */
+  public setActiveTimeScaleMultiplier(multiplier: number): void {
+    if (!this.currentAction || !this.currentAnimation) {
+      return;
+    }
+    const baseSpeed = this.config.animationSpeeds[this.currentAnimation];
+    this.currentAction.setEffectiveTimeScale(baseSpeed * multiplier);
   }
 
   public hasAnimation(name: AnimationName): boolean {

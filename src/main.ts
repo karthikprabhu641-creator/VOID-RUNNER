@@ -1,6 +1,7 @@
 import './styles/main.css';
 import { Game } from './core/Game';
-import { PlayerState } from './player/PlayerConfig';
+import type { PlayerState } from './player/PlayerConfig';
+import type { LaneIndex } from './player/PlayerMovement';
 
 function showWebGLError(message: string): void {
   const errorOverlay = document.getElementById('webgl-error');
@@ -14,41 +15,57 @@ function showWebGLError(message: string): void {
   }
 }
 
-function bindCharacterPreviewControls(game: Game): () => void {
+function formatLaneLabel(lane: LaneIndex): string {
+  if (lane < 0) {
+    return 'LEFT';
+  }
+  if (lane > 0) {
+    return 'RIGHT';
+  }
+  return 'CENTER';
+}
+
+function bindRunnerStatusControls(game: Game): () => void {
   const stateLabel = document.getElementById('player-state-label');
-  const idleButton = document.getElementById('btn-state-idle');
-  const runButton = document.getElementById('btn-state-run');
+  const laneLabel = document.getElementById('player-lane-label');
+  const toggleButton = document.getElementById('btn-toggle-run');
   const player = game.getPlayer();
 
-  const syncUI = (state: PlayerState): void => {
+  const syncUI = (state: PlayerState = player.getState()): void => {
     if (stateLabel) {
       stateLabel.textContent = state;
     }
-    idleButton?.classList.toggle('is-active', state === PlayerState.IDLE);
-    runButton?.classList.toggle('is-active', state === PlayerState.RUNNING);
+    if (laneLabel) {
+      laneLabel.textContent = formatLaneLabel(player.getLaneIndex());
+    }
+    if (toggleButton) {
+      const paused = game.isPaused();
+      toggleButton.textContent = paused ? 'Resume' : 'Pause';
+      toggleButton.classList.toggle('is-active', !paused);
+    }
   };
 
-  const handleIdleClick = (): void => {
-    player.setState(PlayerState.IDLE);
+  const handleToggleClick = (): void => {
+    game.setPaused(!game.isPaused());
+    toggleButton?.blur();
+    syncUI();
   };
 
-  const handleRunClick = (): void => {
-    player.setState(PlayerState.RUNNING);
-  };
+  toggleButton?.addEventListener('click', handleToggleClick);
 
-  idleButton?.addEventListener('click', handleIdleClick);
-  runButton?.addEventListener('click', handleRunClick);
-
-  const unsubscribe = player.onStateChange((nextState) => {
+  const unsubscribeState = player.onStateChange((nextState) => {
     syncUI(nextState);
   });
+  const unsubscribeLane = player.onLaneChange(() => {
+    syncUI();
+  });
 
-  syncUI(player.getState());
+  syncUI();
 
   return () => {
-    unsubscribe();
-    idleButton?.removeEventListener('click', handleIdleClick);
-    runButton?.removeEventListener('click', handleRunClick);
+    unsubscribeState();
+    unsubscribeLane();
+    toggleButton?.removeEventListener('click', handleToggleClick);
   };
 }
 
@@ -72,14 +89,14 @@ async function bootstrap(): Promise<void> {
   }
 
   let disposed = false;
-  const unbindPreview = bindCharacterPreviewControls(game);
+  const unbindStatus = bindRunnerStatusControls(game);
 
   const cleanup = (): void => {
     if (disposed) {
       return;
     }
     disposed = true;
-    unbindPreview();
+    unbindStatus();
     game.dispose();
   };
 
