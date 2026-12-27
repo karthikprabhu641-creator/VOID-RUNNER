@@ -4,6 +4,8 @@ import { ObstacleFactory } from './ObstacleFactory';
 import { ObstaclePool } from './ObstaclePool';
 import { ObstacleSpawner } from './ObstacleSpawner';
 import type { Obstacle } from './Obstacle';
+import type { WorldConfig, ObstaclePalette } from '../worlds/WorldConfig';
+import { getWorldConfig } from '../worlds/WorldRegistry';
 
 export class ObstacleManager {
   private readonly group = new THREE.Group();
@@ -13,6 +15,7 @@ export class ObstacleManager {
   private readonly active = new Set<Obstacle>();
   private elapsedTime = 0;
   private disposed = false;
+  private palette: ObstaclePalette = getWorldConfig('jungle').obstacles;
 
   constructor(
     laneWidth: number,
@@ -56,6 +59,7 @@ export class ObstacleManager {
           item.lane,
           pattern.z,
           this.spawnerSeed(pattern.z),
+          this.palette,
         );
         this.active.add(obstacle);
         this.group.add(obstacle.getObject3D());
@@ -81,6 +85,13 @@ export class ObstacleManager {
 
   public getActiveCount(): number {
     return this.active.size;
+  }
+
+  public setWorldConfig(worldConfig: WorldConfig): void {
+    this.palette = worldConfig.obstacles;
+    for (const obstacle of this.active) {
+      obstacle.setPalette(this.palette);
+    }
   }
 
   public dispose(): void {

@@ -4,6 +4,7 @@ import type { EnvironmentConfig } from './EnvironmentConfig';
 import { AtmosphereManager } from './AtmosphereManager';
 import { SkyManager } from './SkyManager';
 import { WeatherManager } from './WeatherManager';
+import type { WorldConfig } from '../worlds/WorldConfig';
 
 export class EnvironmentManager {
   private readonly skyManager?: SkyManager;
@@ -30,6 +31,12 @@ export class EnvironmentManager {
 
   public setParticleCount(count: number): void {
     this.weatherManager.setParticleCount(count);
+  }
+
+  public setWorldConfig(worldConfig: WorldConfig): void {
+    this.atmosphereManager.setWorldConfig(worldConfig);
+    this.skyManager?.setWorldConfig(worldConfig);
+    this.weatherManager.setWorldConfig(worldConfig);
   }
 
   public update(

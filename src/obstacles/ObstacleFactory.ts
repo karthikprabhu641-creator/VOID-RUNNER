@@ -1,5 +1,6 @@
 import { Obstacle } from './Obstacle';
 import type { LaneIndex, ObstacleType } from './ObstacleTypes';
+import type { ObstaclePalette } from '../worlds/WorldConfig';
 
 export class ObstacleFactory {
   constructor(private readonly laneWidth: number) {}
@@ -10,7 +11,8 @@ export class ObstacleFactory {
     lane: LaneIndex,
     z: number,
     seed: number,
+    palette: ObstaclePalette,
   ): void {
-    obstacle.activate(type, lane, this.laneWidth, z, seed);
+    obstacle.activate(type, lane, this.laneWidth, z, seed, palette);
   }
 }

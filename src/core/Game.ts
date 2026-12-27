@@ -14,6 +14,10 @@ import { EnvironmentManager } from '../environment/EnvironmentManager';
 import { GraphicsManager } from '../graphics/GraphicsManager';
 import type { GraphicsQuality } from '../graphics/QualitySettings';
 import { PostProcessing } from '../graphics/PostProcessing';
+import { WorldManager } from '../worlds/WorldManager';
+import { getWorldConfig } from '../worlds/WorldRegistry';
+import type { WorldConfig, WorldId } from '../worlds/WorldConfig';
+import type { WorldLoadProgressListener } from '../worlds/WorldLoader';
 
 /**
  * Top-level game coordinator connecting rendering, scene management,
@@ -34,12 +38,17 @@ export class Game {
   private readonly environment: EnvironmentManager;
   private readonly graphicsManager: GraphicsManager;
   private readonly postProcessing: PostProcessing;
+  private readonly worldManager: WorldManager;
   private runEnded = false;
   private initialized = false;
   private paused = false;
   private disposed = false;
 
-  constructor(container: HTMLElement, config: GameConfig = DEFAULT_GAME_CONFIG) {
+  constructor(
+    container: HTMLElement,
+    config: GameConfig = DEFAULT_GAME_CONFIG,
+    initialWorld: WorldConfig = getWorldConfig('jungle'),
+  ) {
     this.container = container;
 
     const width = Math.max(container.clientWidth, 1);
@@ -57,7 +66,7 @@ export class Game {
       config.scene,
       config.lighting,
     );
-    this.world = new World(config.track);
+    this.world = new World(config.track, initialWorld);
     this.assetManager = new AssetManager();
     this.player = new Player(this.assetManager, config.player, config.movement);
     this.obstacleManager = new ObstacleManager(
@@ -78,6 +87,14 @@ export class Game {
       this.world,
     );
     this.graphicsManager.setQuality(config.graphics.quality);
+    this.worldManager = new WorldManager(
+      initialWorld,
+      this.world,
+      this.lighting,
+      this.environment,
+      this.obstacleManager,
+      this.sceneManager,
+    );
 
     this.sceneManager.add(this.lighting.getObject3D());
     this.sceneManager.add(this.world.getObject3D());
@@ -223,6 +240,17 @@ export class Game {
 
   public getGraphicsQuality(): GraphicsQuality {
     return this.graphicsManager.getQuality();
+  }
+
+  public async selectWorld(
+    worldId: WorldId,
+    onProgress?: WorldLoadProgressListener,
+  ): Promise<WorldConfig> {
+    return this.worldManager.selectWorld(worldId, onProgress);
+  }
+
+  public getCurrentWorld(): WorldConfig {
+    return this.worldManager.getCurrentWorld();
   }
 
   public setPostProcessingEnabled(enabled: boolean): void {

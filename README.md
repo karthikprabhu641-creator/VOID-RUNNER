@@ -255,6 +255,13 @@ Development is divided into 12 sequential phases.
 - Low, medium, and high graphics profiles for shadows, pixel ratio, foliage, and particles
 - Optional high-quality bloom post-processing, disabled by default
 
+### Phase 7 — Multiple Worlds
+
+- Selectable Jungle Run, Cyber City, Desert Escape, and Frozen Mountains
+- Shared runner, camera, obstacle, collision, and endless-track systems
+- World-specific track tint/markings, scenery, fog/sky, lighting, particles, and obstacle palettes
+- Responsive world selection with loading progress and reusable world configuration
+
 ### Milestone 2 — Visual Alpha
 
 - Realistic character

@@ -49,6 +49,16 @@ export class SceneManager {
     return this.scene;
   }
 
+  public setWorldAtmosphere(
+    backgroundColor: number,
+    fogColor: number,
+    fogNear: number,
+    fogFar: number,
+  ): void {
+    this.scene.background = new THREE.Color(backgroundColor);
+    this.scene.fog = new THREE.Fog(fogColor, fogNear, fogFar);
+  }
+
   public dispose(): void {
     this.scene.traverse((child) => {
       if (child instanceof THREE.Mesh) {

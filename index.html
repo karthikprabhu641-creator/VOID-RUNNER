@@ -10,7 +10,44 @@
   <body>
     <div id="app">
       <div id="canvas-container" aria-label="VOID RUNNER 3D Viewport"></div>
-      <div id="character-preview" class="character-preview" aria-label="Runner Controls Status">
+      <section id="world-select" class="world-select" aria-labelledby="world-select-title">
+        <div class="world-select-panel">
+          <p class="world-eyebrow">VOID RUNNER / WORLD SELECT</p>
+          <h1 id="world-select-title">Choose your run</h1>
+          <p class="world-intro">Select an environment. Every route uses the same runner and controls.</p>
+          <div class="world-cards" role="group" aria-label="Available worlds">
+            <button type="button" class="world-card is-selected" data-world-id="jungle" aria-pressed="true">
+              <span class="world-preview preview-jungle" aria-hidden="true"></span>
+              <span class="world-card-title">Jungle Run</span>
+              <span class="world-card-description">Tropical trails, thick forest, and warm filtered light.</span>
+            </button>
+            <button type="button" class="world-card" data-world-id="cyber" aria-pressed="false">
+              <span class="world-preview preview-cyber" aria-hidden="true"></span>
+              <span class="world-card-title">Cyber City</span>
+              <span class="world-card-description">Neon towers, alloy roads, and electric twilight.</span>
+            </button>
+            <button type="button" class="world-card" data-world-id="desert" aria-pressed="false">
+              <span class="world-preview preview-desert" aria-hidden="true"></span>
+              <span class="world-card-title">Desert Escape</span>
+              <span class="world-card-description">Sun-baked highway, red stone, and blowing sand.</span>
+            </button>
+            <button type="button" class="world-card" data-world-id="frozen" aria-pressed="false">
+              <span class="world-preview preview-frozen" aria-hidden="true"></span>
+              <span class="world-card-title">Frozen Mountains</span>
+              <span class="world-card-description">Snow-covered pines, icy passes, and falling snow.</span>
+            </button>
+          </div>
+          <div class="world-select-footer">
+            <div id="world-loading" class="world-loading" role="status" hidden>
+              <span id="world-loading-label">Preparing world...</span>
+              <progress id="world-loading-progress" max="100" value="0"></progress>
+            </div>
+            <button type="button" id="btn-start-game" class="start-game-btn">Start Run</button>
+          </div>
+        </div>
+      </section>
+      <div id="character-preview" class="character-preview" aria-label="Runner Controls Status" hidden>
+        <span class="preview-label">World: <strong id="player-world-label">Jungle Run</strong></span>
         <span class="preview-label">State: <strong id="player-state-label">IDLE</strong></span>
         <span class="preview-label">Lane: <strong id="player-lane-label">CENTER</strong></span>
         <div class="preview-actions">

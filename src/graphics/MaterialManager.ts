@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { TrackConfig } from '../world/TrackConfig';
+import type { WorldConfig } from '../worlds/WorldConfig';
+import { getWorldConfig } from '../worlds/WorldRegistry';
 
 const TEXTURE_SIZE = 256;
 
@@ -7,6 +9,7 @@ interface TextureSet {
   readonly color: THREE.DataTexture;
   readonly normal: THREE.DataTexture;
   readonly roughness: THREE.DataTexture;
+  readonly noise: Uint8Array;
 }
 
 export class MaterialManager {
@@ -18,17 +21,31 @@ export class MaterialManager {
   public readonly bushGeometry = new THREE.SphereGeometry(0.85, 10, 7);
   public readonly rockGeometry = new THREE.DodecahedronGeometry(0.65, 0);
   public readonly grassGeometry = new THREE.ConeGeometry(0.12, 0.65, 3);
+  public readonly buildingGeometry = new THREE.BoxGeometry(1, 1, 1);
+  public readonly neonGeometry = new THREE.BoxGeometry(1, 1, 1);
+  public readonly cactusGeometry = new THREE.CylinderGeometry(0.18, 0.25, 1, 7);
+  public readonly mountainGeometry = new THREE.ConeGeometry(1, 1, 6);
   public readonly trunkMaterial: THREE.MeshStandardMaterial;
   public readonly pineMaterial: THREE.MeshStandardMaterial;
   public readonly canopyMaterial: THREE.MeshStandardMaterial;
   public readonly bushMaterial: THREE.MeshStandardMaterial;
   public readonly rockMaterial: THREE.MeshStandardMaterial;
   public readonly grassMaterial: THREE.MeshStandardMaterial;
+  public readonly buildingMaterial: THREE.MeshStandardMaterial;
+  public readonly neonMaterial: THREE.MeshStandardMaterial;
+  public readonly cactusMaterial: THREE.MeshStandardMaterial;
+  public readonly mountainMaterial: THREE.MeshStandardMaterial;
   private asphaltTextures?: TextureSet;
   private groundTextures?: TextureSet;
   private disposed = false;
 
-  constructor(private readonly config: TrackConfig) {
+  private worldConfig: WorldConfig;
+
+  constructor(
+    private readonly config: TrackConfig,
+    worldConfig: WorldConfig = getWorldConfig('jungle'),
+  ) {
+    this.worldConfig = worldConfig;
     this.trunkMaterial = this.addMaterial(new THREE.MeshStandardMaterial({
       color: 0x604630,
       roughness: 0.96,
@@ -55,6 +72,27 @@ export class MaterialManager {
       color: 0x526b3f,
       roughness: 1,
       side: THREE.DoubleSide,
+    }));
+    this.buildingMaterial = this.addMaterial(new THREE.MeshStandardMaterial({
+      color: 0x243347,
+      roughness: 0.38,
+      metalness: 0.62,
+    }));
+    this.neonMaterial = this.addMaterial(new THREE.MeshStandardMaterial({
+      color: 0x00c9ff,
+      emissive: 0x007ba3,
+      emissiveIntensity: 1.25,
+      roughness: 0.35,
+      metalness: 0.25,
+    }));
+    this.cactusMaterial = this.addMaterial(new THREE.MeshStandardMaterial({
+      color: 0x557344,
+      roughness: 0.95,
+    }));
+    this.mountainMaterial = this.addMaterial(new THREE.MeshStandardMaterial({
+      color: 0x9b8060,
+      roughness: 1,
+      flatShading: true,
     }));
   }
 
@@ -107,22 +145,20 @@ export class MaterialManager {
           sampleNoise(grainNoise, 64, u, v) * 0.15;
         heightData[index] = Math.round(noise * 255);
         const offset = index * 4;
-        if (kind === 'asphalt') {
-          const grain = Math.round(58 + noise * 32);
-          const patch = (noise - 0.5) * 4;
-          colorData[offset] = Math.max(0, grain + patch);
-          colorData[offset + 1] = Math.max(0, grain + patch + 2);
-          colorData[offset + 2] = Math.max(0, grain + patch + 5);
-        } else {
-          const variation = Math.round(18 + noise * 28);
-          colorData[offset] = 34 + variation;
-          colorData[offset + 1] = 58 + variation;
-          colorData[offset + 2] = 27 + Math.round(variation * 0.6);
-        }
         colorData[offset + 3] = 255;
       }
     }
 
+    const textures = this.makeTextureSet(colorData, heightData, kind);
+    this.writeThemeColor(textures, kind);
+    return textures;
+  }
+
+  private makeTextureSet(
+    colorData: Uint8Array,
+    heightData: Uint8Array,
+    kind: 'asphalt' | 'ground',
+  ): TextureSet {
     const normalData = new Uint8Array(TEXTURE_SIZE * TEXTURE_SIZE * 4);
     const roughnessData = new Uint8Array(TEXTURE_SIZE * TEXTURE_SIZE * 4);
     for (let y = 0; y < TEXTURE_SIZE; y++) {
@@ -164,7 +200,76 @@ export class MaterialManager {
     );
     normal.repeat.copy(color.repeat);
     roughness.repeat.copy(color.repeat);
-    return { color, normal, roughness };
+    return { color, normal, roughness, noise: heightData };
+  }
+
+  private writeThemeColor(textures: TextureSet, kind: 'asphalt' | 'ground'): void {
+    const baseColor = kind === 'asphalt'
+      ? this.worldConfig.roadColor
+      : this.worldConfig.terrainColor;
+    const channels = [
+      (baseColor >> 16) & 0xff,
+      (baseColor >> 8) & 0xff,
+      baseColor & 0xff,
+    ];
+    const data = textures.color.image.data as Uint8Array;
+    for (let i = 0; i < textures.noise.length; i++) {
+      const variation = 0.82 + textures.noise[i] / 255 * 0.3;
+      const offset = i * 4;
+      data[offset] = Math.min(255, Math.round(channels[0] * variation));
+      data[offset + 1] = Math.min(255, Math.round(channels[1] * variation));
+      data[offset + 2] = Math.min(255, Math.round(channels[2] * variation));
+      data[offset + 3] = 255;
+    }
+    textures.color.needsUpdate = true;
+  }
+
+  public setWorldConfig(worldConfig: WorldConfig): void {
+    this.worldConfig = worldConfig;
+    if (this.asphaltTextures) {
+      this.writeThemeColor(this.asphaltTextures, 'asphalt');
+    }
+    if (this.groundTextures) {
+      this.writeThemeColor(this.groundTextures, 'ground');
+    }
+    this.pineMaterial.color.setHex(worldConfig.vegetationTheme === 'frozen' ? 0x304659 : 0x294b35);
+    this.canopyMaterial.color.setHex(worldConfig.vegetationTheme === 'frozen' ? 0xdcebf2 : 0x456b42);
+    this.bushMaterial.color.setHex(
+      worldConfig.vegetationTheme === 'desert' ? 0x9b7e4e :
+        worldConfig.vegetationTheme === 'frozen' ? 0xc3d5df :
+          worldConfig.vegetationTheme === 'cyber' ? 0x284158 : 0x466b43,
+    );
+    this.grassMaterial.color.setHex(
+      worldConfig.vegetationTheme === 'desert' ? 0x9f824f :
+        worldConfig.vegetationTheme === 'frozen' ? 0xd3e2e9 :
+          worldConfig.vegetationTheme === 'cyber' ? 0x354b61 : 0x526b3f,
+    );
+    this.rockMaterial.color.setHex(
+      worldConfig.vegetationTheme === 'desert' ? 0x997348 :
+        worldConfig.vegetationTheme === 'frozen' ? 0xb9cbd5 :
+          worldConfig.vegetationTheme === 'cyber' ? 0x59687b : 0x716e65,
+    );
+    this.trunkMaterial.color.setHex(
+      worldConfig.vegetationTheme === 'desert' ? 0x80603d :
+        worldConfig.vegetationTheme === 'frozen' ? 0x4b5760 :
+          worldConfig.vegetationTheme === 'cyber' ? 0x34465b : 0x604630,
+    );
+    this.buildingMaterial.color.setHex(
+      worldConfig.vegetationTheme === 'cyber' ? 0x1d2b45 : 0x39424b,
+    );
+    this.neonMaterial.color.setHex(
+      worldConfig.vegetationTheme === 'cyber' ? 0x00dfff : 0xffffff,
+    );
+    this.neonMaterial.emissive.setHex(
+      worldConfig.vegetationTheme === 'cyber' ? 0x007fa8 : 0x000000,
+    );
+    this.cactusMaterial.color.setHex(
+      worldConfig.vegetationTheme === 'desert' ? 0x667344 : 0x527242,
+    );
+    this.mountainMaterial.color.setHex(
+      worldConfig.vegetationTheme === 'desert' ? 0xa98655 :
+        worldConfig.vegetationTheme === 'frozen' ? 0xc8d8e0 : 0x65745e,
+    );
   }
 
   private makeDataTexture(data: Uint8Array, colorSpace: THREE.ColorSpace): THREE.DataTexture {
@@ -221,6 +326,10 @@ export class MaterialManager {
       this.bushGeometry,
       this.rockGeometry,
       this.grassGeometry,
+      this.buildingGeometry,
+      this.neonGeometry,
+      this.cactusGeometry,
+      this.mountainGeometry,
     ]) {
       geometry.dispose();
     }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { LaneIndex, ObstacleBounds, ObstacleType } from './ObstacleTypes';
+import type { ObstaclePalette } from '../worlds/WorldConfig';
 
 export class Obstacle {
   private readonly group = new THREE.Group();
@@ -11,6 +12,14 @@ export class Obstacle {
     y: 0.5,
   };
   private type: ObstacleType = 'blocker';
+  private palette: ObstaclePalette = {
+    ground: 0x95613a,
+    overhead: 0x705033,
+    blocker: 0x77502f,
+    moving: 0x657a50,
+    hazard: 0x687548,
+    emissive: 0x21170b,
+  };
   private lane: LaneIndex = 0;
   private active = false;
   private phase = 0;
@@ -26,15 +35,33 @@ export class Obstacle {
     laneWidth: number,
     z: number,
     seed: number,
+    palette: ObstaclePalette,
   ): void {
     this.clearVisual();
     this.type = type;
+    this.palette = palette;
     this.lane = lane;
     this.phase = seed * 0.013;
     this.group.visible = true;
     this.active = true;
     this.buildVisual(laneWidth);
     this.group.position.set(lane * laneWidth, 0, z);
+  }
+
+  public setPalette(palette: ObstaclePalette): void {
+    this.palette = palette;
+    const mesh = this.group.children.find(
+      (child): child is THREE.Mesh => child instanceof THREE.Mesh &&
+        child.name === `${this.type}-obstacle`,
+    );
+    if (!mesh) {
+      return;
+    }
+    const material = mesh.material;
+    if (material instanceof THREE.MeshStandardMaterial) {
+      material.color.setHex(palette[this.type]);
+      material.emissive.setHex(palette.emissive);
+    }
   }
 
   private clearVisual(): void {
@@ -91,6 +118,8 @@ export class Obstacle {
       y = height / 2;
       color = 0x4d7c0f;
     }
+    color = this.palette[this.type];
+    emissive = this.palette.emissive;
 
     const geometry = this.trackDisposable(new THREE.BoxGeometry(width, height, depth));
     const material = this.trackDisposable(new THREE.MeshStandardMaterial({

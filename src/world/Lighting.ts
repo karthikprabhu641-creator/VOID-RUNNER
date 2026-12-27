@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { LightingConfig } from '../config/GameConfig';
+import type { WorldConfig } from '../worlds/WorldConfig';
 
 /**
  * Configures foundational PBR outdoor lighting:
@@ -11,13 +12,17 @@ export class Lighting {
   private readonly ambientLight: THREE.AmbientLight;
   private readonly sunLight: THREE.DirectionalLight;
 
-  private readonly baseSunZ: number;
+  private baseSunZ: number;
   private readonly baseTargetZ = -45;
-  private readonly shadowTexelSize: number;
+  private shadowTexelSize: number;
+  private readonly shadowCameraSize: number;
+  private shadowMapSize: number;
 
   constructor(config: LightingConfig, shadowMapSize: number) {
     this.group.name = 'LightingRig';
     this.baseSunZ = config.sunPosition.z;
+    this.shadowCameraSize = config.shadowCameraSize;
+    this.shadowMapSize = shadowMapSize;
     this.shadowTexelSize = (config.shadowCameraSize * 2) / Math.max(shadowMapSize, 1);
 
     this.hemisphereLight = new THREE.HemisphereLight(
@@ -76,6 +81,30 @@ export class Lighting {
     this.sunLight.shadow.map = null;
     const size = Math.max(256, Math.floor(shadowMapSize));
     this.sunLight.shadow.mapSize.set(size, size);
+    this.shadowMapSize = size;
+    this.shadowTexelSize = (this.shadowCameraSize * 2) / size;
+  }
+
+  public setWorldConfig(config: WorldConfig): void {
+    const preset = config.lighting;
+    this.hemisphereLight.color.setHex(preset.skyColor);
+    this.hemisphereLight.groundColor.setHex(preset.groundColor);
+    this.hemisphereLight.intensity = preset.hemisphereIntensity;
+    this.ambientLight.color.setHex(preset.ambientColor);
+    this.ambientLight.intensity = preset.ambientIntensity;
+    this.sunLight.color.setHex(preset.sunColor);
+    this.sunLight.intensity = preset.sunIntensity;
+    this.baseSunZ = preset.sunPosition.z;
+    this.sunLight.position.set(
+      preset.sunPosition.x,
+      preset.sunPosition.y,
+      this.baseSunZ,
+    );
+    this.sunLight.shadow.mapSize.set(this.shadowMapSize, this.shadowMapSize);
+    this.sunLight.shadow.map?.dispose();
+    this.sunLight.shadow.map = null;
+    this.sunLight.target.position.set(0, 0, this.baseTargetZ);
+    this.sunLight.target.updateMatrixWorld();
   }
 
   public dispose(): void {

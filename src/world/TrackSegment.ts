@@ -2,12 +2,17 @@ import * as THREE from 'three';
 import type { TrackConfig } from './TrackConfig';
 import type { MaterialManager } from '../graphics/MaterialManager';
 import { VegetationManager } from '../environment/VegetationManager';
+import type { WorldConfig } from '../worlds/WorldConfig';
 
 export class TrackSegment {
   private readonly group = new THREE.Group();
   private readonly disposables: Array<{ dispose: () => void }> = [];
   private readonly startLine: THREE.Mesh;
   private roadMesh!: THREE.Mesh;
+  private laneMaterial!: THREE.MeshStandardMaterial;
+  private edgeMaterial!: THREE.MeshStandardMaterial;
+  private curbMaterial!: THREE.MeshStandardMaterial;
+  private pylonMaterial!: THREE.MeshStandardMaterial;
   private readonly vegetation: VegetationManager;
   private segmentIndex = 0;
 
@@ -79,6 +84,7 @@ export class TrackSegment {
       roughness: 0.55,
       metalness: 0.05,
     }));
+    this.laneMaterial = material;
 
     const instances = new THREE.InstancedMesh(
       geometry,
@@ -118,6 +124,7 @@ export class TrackSegment {
       roughness: 0.45,
       metalness: 0.1,
     }));
+    this.edgeMaterial = edgeMaterial;
     const edgeOffset = this.config.roadWidth / 2;
     for (const side of [-1, 1]) {
       const edge = new THREE.Mesh(edgeGeometry, edgeMaterial);
@@ -140,6 +147,7 @@ export class TrackSegment {
       roughness: 0.72,
       metalness: 0.15,
     }));
+    this.curbMaterial = material;
     const offsetX = this.config.roadWidth / 2 + this.config.curbWidth / 2;
     for (const side of [-1, 1]) {
       const curb = new THREE.Mesh(geometry, material);
@@ -182,6 +190,7 @@ export class TrackSegment {
       roughness: 0.55,
       metalness: 0.35,
     }));
+    this.pylonMaterial = pylonMaterial;
     const pylons = new THREE.InstancedMesh(pylonGeometry, pylonMaterial, count * 2);
     pylons.name = 'SegmentPylons';
     pylons.castShadow = true;
@@ -212,10 +221,8 @@ export class TrackSegment {
     this.startLine.visible = index === 0;
     this.startLine.position.z = index === 0 ? -this.group.position.z : 0;
 
-    const variation = ((index % 4) + 4) % 4;
-    const roadColors = [0xffffff, 0xfcfcfc, 0xf9fafa, 0xfdfbf8];
     const roadMaterial = this.roadMesh.material as THREE.MeshStandardMaterial;
-    roadMaterial.color.setHex(roadColors[variation]);
+    roadMaterial.color.setHex(0xffffff);
     this.vegetation.setSegmentIndex(index);
   }
 
@@ -225,6 +232,28 @@ export class TrackSegment {
 
   public setVegetationDensity(density: number): void {
     this.vegetation.setDensity(density);
+  }
+
+  public setWorldConfig(worldConfig: WorldConfig): void {
+    this.vegetation.setWorldConfig(worldConfig);
+    const roadMaterial = this.roadMesh.material as THREE.MeshStandardMaterial;
+    roadMaterial.color.setHex(0xffffff);
+    const cyber = worldConfig.id === 'cyber';
+    const laneColor = cyber ? 0x54ddff :
+      worldConfig.id === 'desert' ? 0xe4cb92 :
+        worldConfig.id === 'frozen' ? 0xe9f5ff : 0xe2e4d8;
+    this.laneMaterial.color.setHex(laneColor);
+    this.laneMaterial.emissive.setHex(cyber ? 0x007ba3 : 0x000000);
+    this.laneMaterial.emissiveIntensity = cyber ? 0.6 : 0;
+    this.edgeMaterial.color.setHex(cyber ? 0x00dfff : laneColor);
+    this.edgeMaterial.emissive.setHex(cyber ? 0x007fa8 : 0x000000);
+    this.edgeMaterial.emissiveIntensity = cyber ? 1.2 : 0;
+    this.curbMaterial.color.setHex(
+      worldConfig.id === 'cyber' ? 0x3b4a5f :
+        worldConfig.id === 'desert' ? 0xb39362 :
+          worldConfig.id === 'frozen' ? 0xa9bfcc : 0x64756a,
+    );
+    this.pylonMaterial.color.setHex(cyber ? 0x3b4e66 : 0x334155);
   }
 
   public getIndex(): number {

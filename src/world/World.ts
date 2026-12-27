@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { TrackConfig } from './TrackConfig';
 import { TrackManager } from './TrackManager';
 import { MaterialManager } from '../graphics/MaterialManager';
+import type { WorldConfig } from '../worlds/WorldConfig';
 
 /**
  * Manages a bounded pool of reusable road segments around the player.
@@ -14,10 +15,10 @@ export class World {
   private readonly materials: MaterialManager;
   private disposed = false;
 
-  constructor(config: TrackConfig) {
+  constructor(config: TrackConfig, worldConfig: WorldConfig) {
     this.lanePositions = [-config.laneWidth, 0, config.laneWidth];
-    this.materials = new MaterialManager(config);
-    this.trackManager = new TrackManager(config, this.materials);
+    this.materials = new MaterialManager(config, worldConfig);
+    this.trackManager = new TrackManager(config, this.materials, worldConfig);
     this.trackManager.update(0);
   }
 
@@ -39,6 +40,11 @@ export class World {
 
   public setVegetationDensity(density: number): void {
     this.trackManager.setVegetationDensity(density);
+  }
+
+  public setWorldConfig(worldConfig: WorldConfig): void {
+    this.materials.setWorldConfig(worldConfig);
+    this.trackManager.setWorldConfig(worldConfig);
   }
 
   public getObject3D(): THREE.Group {

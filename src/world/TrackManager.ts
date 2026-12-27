@@ -4,21 +4,24 @@ import { TrackGenerator } from './TrackGenerator';
 import type { TrackConfig } from './TrackConfig';
 import type { TrackSegment } from './TrackSegment';
 import type { MaterialManager } from '../graphics/MaterialManager';
+import type { WorldConfig } from '../worlds/WorldConfig';
 
 export class TrackManager {
   private readonly pool: SegmentPool;
   private readonly generator: TrackGenerator;
   private readonly segments = new Map<number, TrackSegment>();
   private readonly group = new THREE.Group();
-  private vegetationDensity: number;
+  private vegetationScale = 1;
+  private worldConfig: WorldConfig;
   private disposed = false;
 
   constructor(
     private readonly config: TrackConfig,
     materials: MaterialManager,
+    worldConfig: WorldConfig,
   ) {
     this.group.name = 'ProceduralTrack';
-    this.vegetationDensity = config.environmentDensity;
+    this.worldConfig = worldConfig;
     this.pool = new SegmentPool(config, materials);
     this.generator = new TrackGenerator(config);
   }
@@ -55,7 +58,8 @@ export class TrackManager {
       }
       this.generator.generate(index);
       const segment = this.pool.acquire(index);
-      segment.setVegetationDensity(this.vegetationDensity);
+      segment.setWorldConfig(this.worldConfig);
+      segment.setVegetationDensity(this.vegetationScale);
       this.segments.set(index, segment);
       this.group.add(segment.getObject3D());
     }
@@ -76,9 +80,16 @@ export class TrackManager {
   }
 
   public setVegetationDensity(density: number): void {
-    this.vegetationDensity = THREE.MathUtils.clamp(density, 0.25, 1);
+    this.vegetationScale = THREE.MathUtils.clamp(density, 0.25, 1);
     for (const segment of this.segments.values()) {
-      segment.setVegetationDensity(this.vegetationDensity);
+      segment.setVegetationDensity(this.vegetationScale);
+    }
+  }
+
+  public setWorldConfig(worldConfig: WorldConfig): void {
+    this.worldConfig = worldConfig;
+    for (const segment of this.segments.values()) {
+      segment.setWorldConfig(worldConfig);
     }
   }
 
