@@ -30,6 +30,7 @@ import { getMission } from '../systems/missions/MissionRegistry';
 import { CHALLENGE_REGISTRY } from '../systems/challenges/ChallengeConfig';
 import { CustomizationManager } from '../systems/customization/CustomizationManager';
 import { ACCESSORY_REGISTRY } from '../systems/customization/accessories/AccessoryRegistry';
+import { AudioManager } from '../systems/audio/AudioManager';
 
 /**
  * Top-level game coordinator connecting rendering, scene management,
@@ -58,6 +59,7 @@ export class Game {
   private readonly achievementManager: AchievementManager;
   private readonly dailyChallengeManager: DailyChallengeManager;
   private readonly customizationManager: CustomizationManager;
+  private readonly audioManager: AudioManager;
   private readonly configuredInitialSpeed: number;
   private readonly runUpdateListeners = new Set<(snapshot: RunSessionSnapshot) => void>();
   private readonly runEndListeners = new Set<(result: RunResult) => void>();
@@ -73,6 +75,7 @@ export class Game {
     config: GameConfig = DEFAULT_GAME_CONFIG,
     initialWorld: WorldConfig = getWorldConfig('jungle'),
     progressionManager: PlayerProfileManager = new PlayerProfileManager(),
+    audioManager: AudioManager = new AudioManager(),
   ) {
     this.container = container;
     this.progressionManager = progressionManager;
@@ -80,6 +83,7 @@ export class Game {
     this.achievementManager = new AchievementManager(progressionManager);
     this.dailyChallengeManager = new DailyChallengeManager(progressionManager);
     this.customizationManager = new CustomizationManager(progressionManager);
+    this.audioManager = audioManager;
     this.configuredInitialSpeed = config.movement.forwardSpeed;
 
     const width = Math.max(container.clientWidth, 1);
@@ -129,14 +133,18 @@ export class Game {
     this.player.onAction((action) => {
       if (action === PlayerAction.JUMP) {
         this.runSession.recordJump();
+        this.audioManager.play({ type: 'jump' });
       } else if (action === PlayerAction.SLIDE) {
         this.runSession.recordSlide();
+        this.audioManager.play({ type: 'slide' });
       } else {
         this.runSession.recordLaneChange();
+        this.audioManager.play({ type: 'lane' });
       }
     });
-    this.obstacleManager.onObstaclePassed(() => {
+    this.obstacleManager.onObstaclePassed((obstacle) => {
       this.runSession.recordObstaclePassed();
+      this.audioManager.play({ type: 'obstacle-pass', obstacleType: obstacle.getType() });
     });
 
     this.sceneManager.add(this.lighting.getObject3D());
@@ -199,7 +207,19 @@ export class Game {
       this.player.setForwardSpeed(speed);
     }
     this.world.update(deltaTime, this.player.isRunningActive());
+    const groundedBeforeUpdate = this.player.isGrounded();
     this.player.update(deltaTime);
+    if (groundedBeforeUpdate === false && this.player.isGrounded()) {
+      this.audioManager.play({
+        type: 'landing',
+        worldId: this.worldManager.getCurrentWorld().id,
+      });
+    }
+    this.audioManager.update(
+      deltaTime,
+      this.player.isRunningActive(),
+      this.player.getForwardSpeed(),
+    );
 
     const playerPos = this.player.getPosition();
     this.environment.update(
@@ -219,6 +239,7 @@ export class Game {
       if (collided) {
         this.runSession.recordCollision();
         this.player.kill();
+        this.audioManager.play({ type: 'collision' });
         this.finishRun(this.runSession.fail('The runner collided with an obstacle.'));
       }
     }
@@ -279,6 +300,11 @@ export class Game {
     this.dailyChallengeManager.update(result);
     this.achievementManager.check(result);
     this.progressionManager.save();
+    if (result.outcome === 'completed') {
+      this.audioManager.missionComplete();
+    } else {
+      this.audioManager.gameOver();
+    }
     this.emitRunUpdate();
     for (const listener of this.runEndListeners) {
       listener(result);
@@ -317,6 +343,8 @@ export class Game {
       return;
     }
     this.beginRun();
+    this.audioManager.ensureUserGesture();
+    this.audioManager.startGameplay(this.worldManager.getCurrentWorld().id);
     this.paused = false;
     this.runEnded = false;
     if (this.initialized) {
@@ -378,6 +406,10 @@ export class Game {
     return this.customizationManager;
   }
 
+  public getAudioManager(): AudioManager {
+    return this.audioManager;
+  }
+
   public onRunUpdate(listener: (snapshot: RunSessionSnapshot) => void): () => void {
     this.runUpdateListeners.add(listener);
     return () => this.runUpdateListeners.delete(listener);
@@ -399,6 +431,11 @@ export class Game {
     }
     this.paused = paused;
     this.player.setRunningActive(!paused && this.gameLoop.isRunning());
+    if (paused) {
+      this.audioManager.pause();
+    } else {
+      this.audioManager.resume(this.worldManager.getCurrentWorld().id);
+    }
   }
 
   public isPaused(): boolean {
@@ -429,7 +466,9 @@ export class Game {
     worldId: WorldId,
     onProgress?: WorldLoadProgressListener,
   ): Promise<WorldConfig> {
-    return this.worldManager.selectWorld(worldId, onProgress);
+    const world = await this.worldManager.selectWorld(worldId, onProgress);
+    this.audioManager.setWorld(world.id);
+    return world;
   }
 
   public getCurrentWorld(): WorldConfig {
@@ -448,6 +487,7 @@ export class Game {
 
     this.runUpdateListeners.clear();
     this.runEndListeners.clear();
+    this.audioManager.dispose();
     window.removeEventListener('resize', this.handleResize);
     this.gameLoop.dispose();
     this.player.dispose();

@@ -65,6 +65,7 @@
             <button type="button" id="btn-start-game" class="start-game-btn">Start Run</button>
             <button type="button" id="btn-open-progress" class="preview-btn">Progress</button>
             <button type="button" id="btn-open-customization" class="preview-btn">Customize</button>
+            <button type="button" id="btn-open-audio" class="preview-btn">Audio</button>
           </div>
         </div>
       </section>
@@ -164,6 +165,29 @@
               </div>
               <div id="cosmetic-grid" class="cosmetic-grid"></div>
             </main>
+          </div>
+        </div>
+      </section>
+      <section id="audio-settings" class="audio-settings" hidden aria-labelledby="audio-settings-title">
+        <div class="audio-settings-panel">
+          <header class="audio-settings-header">
+            <div>
+              <p class="world-eyebrow">VOID RUNNER / AUDIO</p>
+              <h1 id="audio-settings-title">Sound Settings</h1>
+            </div>
+            <button type="button" id="btn-close-audio" class="preview-btn">Close</button>
+          </header>
+          <div class="audio-controls">
+            <label>Master <input id="audio-master" type="range" min="0" max="1" step="0.01" /></label>
+            <label>Music <input id="audio-music" type="range" min="0" max="1" step="0.01" /></label>
+            <label>Sound Effects <input id="audio-sfx" type="range" min="0" max="1" step="0.01" /></label>
+            <label>Environment <input id="audio-environment" type="range" min="0" max="1" step="0.01" /></label>
+            <label>UI <input id="audio-ui" type="range" min="0" max="1" step="0.01" /></label>
+            <div class="audio-mutes">
+              <label><input id="mute-master" type="checkbox" /> Master mute</label>
+              <label><input id="mute-music" type="checkbox" /> Music mute</label>
+              <label><input id="mute-sfx" type="checkbox" /> SFX mute</label>
+            </div>
           </div>
         </div>
       </section>

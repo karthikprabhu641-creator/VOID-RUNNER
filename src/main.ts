@@ -23,6 +23,7 @@ import { CharacterPreview } from './systems/customization/CharacterPreview';
 import { RARITY_COLORS } from './systems/customization/CharacterConfig';
 import { ACCESSORY_REGISTRY } from './systems/customization/accessories/AccessoryRegistry';
 import { CosmeticShop } from './systems/customization/shop/CosmeticShop';
+import { AudioManager } from './systems/audio/AudioManager';
 
 function showWebGLError(message: string): void {
   const errorOverlay = document.getElementById('webgl-error');
@@ -186,6 +187,7 @@ async function bootstrap(): Promise<void> {
   const persistence = new RunPersistence();
   const progressionManager = new PlayerProfileManager();
   const dailyChallengeManager = new DailyChallengeManager(progressionManager);
+  const audioManager = new AudioManager();
   const customizationManager = new CustomizationManager(progressionManager);
   const cosmeticShop = new CosmeticShop(progressionManager, customizationManager);
   let characterPreview: CharacterPreview | null = null;
@@ -513,6 +515,53 @@ async function bootstrap(): Promise<void> {
     button.textContent = running ? 'Running' : 'Idle';
     characterPreview?.setRunning(running);
   });
+
+  const syncAudioSettingsUI = (): void => {
+    const settings = audioManager.getSettings();
+    requireElement<HTMLInputElement>('audio-master').value = String(settings.masterVolume);
+    requireElement<HTMLInputElement>('audio-music').value = String(settings.musicVolume);
+    requireElement<HTMLInputElement>('audio-sfx').value = String(settings.sfxVolume);
+    requireElement<HTMLInputElement>('audio-environment').value = String(settings.environmentVolume);
+    requireElement<HTMLInputElement>('audio-ui').value = String(settings.uiVolume);
+    requireElement<HTMLInputElement>('mute-master').checked = settings.masterMuted;
+    requireElement<HTMLInputElement>('mute-music').checked = settings.musicMuted;
+    requireElement<HTMLInputElement>('mute-sfx').checked = settings.sfxMuted;
+  };
+  const openAudio = (): void => {
+    syncAudioSettingsUI();
+    requireElement('audio-settings').hidden = false;
+    void audioManager.ensureUserGesture();
+  };
+  const closeAudio = (): void => {
+    requireElement('audio-settings').hidden = true;
+  };
+  requireElement<HTMLButtonElement>('btn-open-audio').addEventListener('click', openAudio);
+  requireElement<HTMLButtonElement>('btn-close-audio').addEventListener('click', closeAudio);
+  const bindAudioRange = (id: string, key: 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'environmentVolume' | 'uiVolume'): void => {
+    requireElement<HTMLInputElement>(id).addEventListener('input', (event) => {
+      const value = Number((event.currentTarget as HTMLInputElement).value);
+      if (Number.isFinite(value)) audioManager.updateSettings({ [key]: value });
+    });
+  };
+  bindAudioRange('audio-master', 'masterVolume');
+  bindAudioRange('audio-music', 'musicVolume');
+  bindAudioRange('audio-sfx', 'sfxVolume');
+  bindAudioRange('audio-environment', 'environmentVolume');
+  bindAudioRange('audio-ui', 'uiVolume');
+  requireElement<HTMLInputElement>('mute-master').addEventListener('change', (event) =>
+    audioManager.updateSettings({ masterMuted: (event.currentTarget as HTMLInputElement).checked }));
+  requireElement<HTMLInputElement>('mute-music').addEventListener('change', (event) =>
+    audioManager.updateSettings({ musicMuted: (event.currentTarget as HTMLInputElement).checked }));
+  requireElement<HTMLInputElement>('mute-sfx').addEventListener('change', (event) =>
+    audioManager.updateSettings({ sfxMuted: (event.currentTarget as HTMLInputElement).checked }));
+  window.addEventListener('pointerdown', () => {
+    void audioManager.ensureUserGesture();
+  }, { once: true });
+  document.addEventListener('click', (event) => {
+    if ((event.target as HTMLElement).closest('button')) {
+      audioManager.play({ type: 'ui-click' });
+    }
+  });
   requireElement<HTMLButtonElement>('btn-open-progress').addEventListener('click', openProgress);
   requireElement<HTMLButtonElement>('btn-close-progress').addEventListener('click', closeProgress);
   for (const tab of Array.from(document.querySelectorAll<HTMLButtonElement>('[data-tab]'))) {
@@ -525,7 +574,12 @@ async function bootstrap(): Promise<void> {
       requireElement('progress-statistics').hidden = tab.dataset['tab'] !== 'statistics';
     });
   }
-  progressionManager.onEvent(showNotification);
+  progressionManager.onEvent((event) => {
+    showNotification(event);
+    if (event.type === 'achievement') audioManager.play({ type: 'achievement' });
+    if (event.type === 'level') audioManager.play({ type: 'level' });
+    if (event.type === 'xp' || event.type === 'coins') audioManager.play({ type: 'reward' });
+  });
 
   const worldHandlers = worldCards.map((card) => {
     const handler = (): void => handleWorldSelection(card);
@@ -572,6 +626,7 @@ async function bootstrap(): Promise<void> {
     unbindAssetProgress();
     characterPreview?.dispose();
     characterPreview = null;
+    audioManager.dispose();
     game?.dispose();
     startButton.removeEventListener('click', handleStart);
     missionSelect.removeEventListener('change', handleMissionChange);
@@ -664,7 +719,7 @@ async function bootstrap(): Promise<void> {
         return;
       }
 
-      game = new Game(container, DEFAULT_GAME_CONFIG, worldConfig, progressionManager);
+      game = new Game(container, DEFAULT_GAME_CONFIG, worldConfig, progressionManager, audioManager);
       game.setRunSelection(selection);
       unbindAssetProgress = game.onAssetProgress((progress) => {
         const percent = Math.round(progress.ratio * 100);
